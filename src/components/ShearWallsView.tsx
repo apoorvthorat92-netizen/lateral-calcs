@@ -1060,27 +1060,31 @@ export function ShearWallsView({
               </div>
 
               {activeResult.wallHoldDowns.length > 0 && (
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Wall</th>
-                        <th>Type</th>
-                        <th>SW</th>
-                        <th className="num">Shear (lb)</th>
-                        <th className="num" title="Permanent dead load bearing on wall (do not include live or snow loads)">
-                          DL (plf)
-                        </th>
-                        <th className="num" title="Concurrent ASD roof wind uplift (0.6W) deducted when wind governs">
-                          ASD Uplift (plf)
-                        </th>
-                        <th className="num">DL W (lb)</th>
-                        <th className="num">Tension (lb)</th>
-                        <th>Selected Tie</th>
-                        <th className="num">Capacity (lb)</th>
-                        <th className="center">Status</th>
-                      </tr>
-                    </thead>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <p className="field-hint" style={{ margin: 0 }}>
+                    Optional: Enter <strong>Dead Load (plf)</strong> (permanent roof/floor/wall weight only — no live or snow) and <strong>Roof Uplift (plf)</strong> if wind lifts the roof above. Leave at 0 for a conservative check.
+                  </p>
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Wall</th>
+                          <th>Type</th>
+                          <th>SW</th>
+                          <th className="num">Shear (lb)</th>
+                          <th className="num" title="Permanent dead load bearing on wall (no live or snow)">
+                            Dead Load (plf)
+                          </th>
+                          <th className="num" title="ASD roof wind uplift deducted when Wind governs">
+                            Roof Uplift (plf)
+                          </th>
+                          <th className="num">Total DL (lb)</th>
+                          <th className="num">Tension (lb)</th>
+                          <th>Selected Tie</th>
+                          <th className="num">Capacity (lb)</th>
+                          <th className="center">Status</th>
+                        </tr>
+                      </thead>
                     <tbody>
                       {activeResult.wallHoldDowns.map((wh) => {
                         const isGov =
@@ -1167,6 +1171,7 @@ export function ShearWallsView({
                       })}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
 
