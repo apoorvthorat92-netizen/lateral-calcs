@@ -191,6 +191,17 @@ export const SHEAR_WALL_SPECS: readonly ShearWallSpec[] = [
 
 export const SHEAR_WALL_CODES: readonly ShearWallCode[] = SHEAR_WALL_SPECS.map((s) => s.code);
 
+export const SHEAR_WALL_SHORT_LABELS: Record<ShearWallCode, string> = {
+  SW0: 'SW0 — Unblocked 7/16" @ 6"/12"',
+  SW1: 'SW1 — Blocked 7/16" @ 6"/12"',
+  SW2: 'SW2 — 7/16" @ 6" + 1/2" GWB',
+  SW3: 'SW3 — 7/16" @ 4" + 1/2" GWB',
+  SW4: 'SW4 — 7/16" @ 3" + 1/2" GWB',
+  SW5: 'SW5 — 7/16" @ 4" both sides',
+  SW6: 'SW6 — Custom (unused)',
+  SW7: 'SW7 — Custom (unused)',
+};
+
 // SDPWS Table 4.3.3.2 Unblocked Shear Wall Adjustment Factor (edge nail = 6" O.C.)
 export const UNBLOCKED_ADJ_TABLE: Record<FieldNailSpacing, Record<StudSpacing, number>> = {
   '6" O.C.': {
@@ -609,5 +620,141 @@ export function createDefaultState(): LateralProjectState {
         windPressurePsf: null,
       },
     ],
+  };
+}
+
+export type ProjectTemplateKey = 'one-story' | 'two-story' | 'blank';
+
+export function createTemplateState(template: ProjectTemplateKey): LateralProjectState {
+  const base = createDefaultState();
+  const today = new Date().toISOString().slice(0, 10);
+
+  if (template === 'two-story') {
+    return {
+      ...base,
+      project: {
+        ...base.project,
+        projectNumber: '',
+        name: '2-Story Residential',
+        date: today,
+      },
+    };
+  }
+
+  if (template === 'one-story') {
+    return {
+      ...base,
+      project: {
+        ...base.project,
+        projectNumber: '',
+        name: '1-Story Simple',
+        date: today,
+      },
+      wind: {
+        ...base.wind,
+        heightFt: 14,
+        lengthFt: 40,
+        widthFt: 30,
+      },
+      seismic: {
+        ...base.seismic,
+        stories: 'One Story',
+        upperFloorLoads: [],
+        secondFloorLoads: [],
+      },
+      gridPlan: {
+        horizontalGrids: [
+          { id: 'hg-a', label: 'A', spacingToNextFt: 30 },
+          { id: 'hg-b', label: 'B', spacingToNextFt: 0 },
+        ],
+        verticalGrids: [
+          { id: 'vg-1', label: '1', spacingToNextFt: 40 },
+          { id: 'vg-2', label: '2', spacingToNextFt: 0 },
+        ],
+      },
+      gridLines: [
+        {
+          id: 'gl-1',
+          name: 'GRID A',
+          method: 'PERF',
+          story: 'First Story',
+          windHeight1Ft: 10,
+          windWidth1Ft: 15,
+          windHeight2Ft: 0,
+          windWidth2Ft: 0,
+          totalBuildingWidthFt: 30,
+          seismicTribWidthFt: 15,
+          perfWalls: [
+            {
+              id: 'pw-1',
+              swCode: 'SW1',
+              perfLengthFt: 24,
+              fullHeightLengthFt: 16,
+              shortestSegFt: 4,
+              wallHeightFt: 9,
+              openingHeightFt: 6,
+            },
+          ],
+          segWalls: [],
+          tieType: 'Hold Down',
+          overturningSource: 'Wind',
+        },
+        {
+          id: 'gl-2',
+          name: 'GRID 1',
+          method: 'SEG',
+          story: 'First Story',
+          windHeight1Ft: 10,
+          windWidth1Ft: 20,
+          windHeight2Ft: 0,
+          windWidth2Ft: 0,
+          totalBuildingWidthFt: 40,
+          seismicTribWidthFt: 20,
+          perfWalls: [],
+          segWalls: [{ id: 'sw-1', swCode: 'SW1', lengthFt: 12, heightFt: 9 }],
+          tieType: 'Hold Down',
+          overturningSource: 'Wind',
+        },
+      ],
+      lrpItems: [],
+    };
+  }
+
+  // blank
+  return {
+    ...base,
+    project: {
+      ...base.project,
+      projectNumber: '',
+      name: 'New Project',
+      address: '',
+      designer: '',
+      date: today,
+    },
+    wind: {
+      ...base.wind,
+      heightFt: 14,
+      lengthFt: 30,
+      widthFt: 20,
+    },
+    seismic: {
+      ...base.seismic,
+      stories: 'One Story',
+      roofLoads: [{ id: 'r-1', source: 'Roof', lengthFt: 30, widthFt: 20 }],
+      upperFloorLoads: [],
+      secondFloorLoads: [],
+    },
+    gridPlan: {
+      horizontalGrids: [
+        { id: 'hg-a', label: 'A', spacingToNextFt: 20 },
+        { id: 'hg-b', label: 'B', spacingToNextFt: 0 },
+      ],
+      verticalGrids: [
+        { id: 'vg-1', label: '1', spacingToNextFt: 30 },
+        { id: 'vg-2', label: '2', spacingToNextFt: 0 },
+      ],
+    },
+    gridLines: [],
+    lrpItems: [],
   };
 }

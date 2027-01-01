@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileDown,
+  FilePlus2,
   FolderCog,
   FolderOpen,
   Layers,
@@ -9,6 +10,7 @@ import {
   ShieldCheck,
   Table2,
   Wind,
+  X,
 } from 'lucide-react';
 import { CapacitiesView } from './components/CapacitiesView';
 import { ExportView } from './components/ExportView';
@@ -20,7 +22,11 @@ import {
   calcShearCapacities,
   calcWindPressure,
 } from './lib/calculations';
-import { getDesignCriteria } from './lib/constants';
+import {
+  createTemplateState,
+  getDesignCriteria,
+  type ProjectTemplateKey,
+} from './lib/constants';
 import {
   downloadProjectJson,
   loadProjectState,
@@ -35,6 +41,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('setup');
   const [state, setState] = useState<LateralProjectState>(() => loadProjectState());
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [showNewModal, setShowNewModal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -69,6 +76,13 @@ export function App() {
   const handleSaveJson = () => {
     downloadProjectJson(state);
     setToast({ kind: 'ok', text: 'Saved project .json file' });
+  };
+
+  const handleStartTemplate = (template: ProjectTemplateKey, label: string) => {
+    setState(createTemplateState(template));
+    setShowNewModal(false);
+    setActiveTab('setup');
+    setToast({ kind: 'ok', text: `Started new project from "${label}" template` });
   };
 
   const handleOpenJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -177,6 +191,15 @@ export function App() {
           />
           <button
             type="button"
+            id="btn-new-project"
+            className="sidebar-action-btn"
+            onClick={() => setShowNewModal(true)}
+          >
+            <FilePlus2 size={16} />
+            <span>New Project</span>
+          </button>
+          <button
+            type="button"
             className="sidebar-action-btn"
             onClick={() => fileRef.current?.click()}
           >
@@ -239,6 +262,7 @@ export function App() {
               windResult={windResult}
               seismicResult={seismicResult}
               onChange={setState}
+              onEditSetup={() => setActiveTab('setup')}
             />
           )}
 
@@ -262,10 +286,66 @@ export function App() {
               windResult={windResult}
               seismicResult={seismicResult}
               caps={caps}
+              onReviewGrids={() => setActiveTab('walls')}
             />
           )}
         </main>
       </div>
+
+      {showNewModal && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-project-title"
+          onClick={() => setShowNewModal(false)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 id="new-project-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
+                Start a New Project
+              </h3>
+              <button
+                type="button"
+                className="btn btn-danger-ghost btn-sm"
+                aria-label="Close modal"
+                onClick={() => setShowNewModal(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="field-hint" style={{ margin: 0 }}>
+              Choose a starting template. Save your current project first if you want to keep it.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button
+                type="button"
+                className="template-option"
+                onClick={() => handleStartTemplate('one-story', '1-Story Simple')}
+              >
+                <strong>1-Story Simple</strong>
+                <span>40′ × 30′ single-story box (Grids A–B, 1–2) with starter shear walls.</span>
+              </button>
+              <button
+                type="button"
+                className="template-option"
+                onClick={() => handleStartTemplate('two-story', '2-Story Residential')}
+              >
+                <strong>2-Story Residential</strong>
+                <span>40′ × 40′ two-story house (Grids A–C, 1–3) with roof, floor, and LRP examples.</span>
+              </button>
+              <button
+                type="button"
+                className="template-option"
+                onClick={() => handleStartTemplate('blank', 'Blank Project')}
+              >
+                <strong>Blank Project</strong>
+                <span>Clean slate with a minimal 30′ × 20′ grid plan and no pre-filled walls.</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

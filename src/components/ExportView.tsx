@@ -1,4 +1,4 @@
-import { FileDown, FileSpreadsheet, Printer } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, FileDown, FileSpreadsheet, Printer } from 'lucide-react';
 import { BUILDING_CODE_PRESETS, getDesignCriteria } from '../lib/constants';
 import {
   calcGridLine,
@@ -15,12 +15,13 @@ interface ExportViewProps {
   windResult: WindResult;
   seismicResult: SeismicResult;
   caps: ShearCapacityTableResult;
+  onReviewGrids?: () => void;
 }
 
 const fmt = (n: number, d = 0) =>
   Number.isFinite(n) ? n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
 
-export function ExportView({ state, windResult, seismicResult, caps }: ExportViewProps) {
+export function ExportView({ state, windResult, seismicResult, caps, onReviewGrids }: ExportViewProps) {
   const pageCount = 1 + state.gridLines.length;
   const designCriteria = getDesignCriteria(
     state.project.buildingCode,
@@ -28,6 +29,26 @@ export function ExportView({ state, windResult, seismicResult, caps }: ExportVie
     state.project.sdpwsEdition
   );
   const bldgLabel = BUILDING_CODE_PRESETS[state.project.buildingCode]?.label ?? 'IBC 2021 / IRC 2021';
+
+  const gridResults = state.gridLines.map((gl) => ({
+    gl,
+    r: calcGridLine(
+      gl,
+      windResult.designPressurePsf,
+      seismicResult,
+      caps,
+      state.seismic.sds,
+      state.seismic.sdc,
+      state.project.sdpwsEdition,
+      state.project.asceEdition,
+      state.project.buildingCode
+    ),
+  }));
+  const failingCount = gridResults.filter(
+    ({ r }) => !r.windPass || !r.seismicPass || (!r.holdDown.notRequired && !r.holdDown.selectedModel)
+  ).length;
+  const warningCount = gridResults.reduce((acc, { r }) => acc + r.codeWarnings.length, 0);
+  const allReady = gridResults.length > 0 && failingCount === 0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
@@ -64,6 +85,28 @@ export function ExportView({ state, windResult, seismicResult, caps }: ExportVie
           </div>
         </div>
       </section>
+
+      <div className={`readiness-bar no-print ${allReady ? 'ok' : 'warn'}`} role="status">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {allReady ? <CheckCircle2 size={17} /> : <AlertTriangle size={17} />}
+          <span>
+            {gridResults.length === 0
+              ? 'No grid lines designed yet — add shear walls before exporting.'
+              : failingCount === 0
+                ? `All ${gridResults.length} grid line${gridResults.length === 1 ? '' : 's'} pass${warningCount > 0 ? ` · ${warningCount} code note${warningCount === 1 ? '' : 's'}` : ' — ready to export'}`
+                : `${failingCount} failing grid line${failingCount === 1 ? '' : 's'}${warningCount > 0 ? ` · ${warningCount} code warning${warningCount === 1 ? '' : 's'}` : ''} — review before issuing`}
+          </span>
+        </div>
+        {onReviewGrids && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onReviewGrids}
+          >
+            Review Grids <ArrowRight size={13} />
+          </button>
+        )}
+      </div>
 
       <article className="print-sheet" aria-label="Printable lateral calculations summary">
         <header className="sheet-header">

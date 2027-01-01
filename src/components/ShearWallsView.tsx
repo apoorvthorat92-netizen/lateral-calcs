@@ -4,6 +4,7 @@ import {
   BUILDING_CODE_PRESETS,
   SDPWS_LABELS,
   SHEAR_WALL_CODES,
+  SHEAR_WALL_SHORT_LABELS,
   STORY_LEVEL_OPTIONS,
 } from '../lib/constants';
 import {
@@ -413,6 +414,11 @@ export function ShearWallsView({
                 <div className="kpi-sub">
                   {fmt(activeResult.windForceLb, 0)} lb / {fmt(activeResult.windCapacityLb, 0)} lb
                 </div>
+                {!activeResult.windPass && (
+                  <div className="kpi-fix-hint">
+                    Short by {fmt(Math.max(0, activeResult.windForceLb - activeResult.windCapacityLb), 0)} lb — add wall length or upgrade sheathing.
+                  </div>
+                )}
               </div>
               <div className={`kpi-card ${activeResult.seismicPass ? 'ok' : 'fail'}`}>
                 <div className="kpi-label">Seismic Check (Fseis vs Cap)</div>
@@ -423,6 +429,11 @@ export function ShearWallsView({
                 <div className="kpi-sub">
                   {fmt(activeResult.seismicForceLb, 0)} lb / {fmt(activeResult.seismicCapacityLb, 0)} lb
                 </div>
+                {!activeResult.seismicPass && (
+                  <div className="kpi-fix-hint">
+                    Short by {fmt(Math.max(0, activeResult.seismicForceLb - activeResult.seismicCapacityLb), 0)} lb — add wall length or upgrade sheathing.
+                  </div>
+                )}
               </div>
               <div className="kpi-card">
                 <div className="kpi-label">Wind Tributary Force</div>
@@ -632,12 +643,12 @@ export function ShearWallsView({
                       <thead>
                         <tr>
                           <th>Wall</th>
-                          <th>SW</th>
-                          <th className="num">Lt (ft)</th>
-                          <th className="num">ΣFull (ft)</th>
-                          <th className="num">Min Seg</th>
-                          <th className="num">Wall H</th>
-                          <th className="num">Open H</th>
+                          <th>SW Type</th>
+                          <th className="num">Total Len (ft)</th>
+                          <th className="num">Full-Ht Len (ft)</th>
+                          <th className="num">Min Pier (ft)</th>
+                          <th className="num">Wall H (ft)</th>
+                          <th className="num">Opening H (ft)</th>
                           <th className="num">h/b</th>
                           <th className="num">% Full</th>
                           <th className="num">Co</th>
@@ -658,6 +669,7 @@ export function ShearWallsView({
                             <td>
                               <select
                                 className="compact-select"
+                                style={{ minWidth: 168 }}
                                 value={row.swCode}
                                 onChange={(e) =>
                                   updateGridLine(activeGl.id, (g) => ({
@@ -671,7 +683,7 @@ export function ShearWallsView({
                                 }
                               >
                                 {SHEAR_WALL_CODES.map((c) => (
-                                  <option key={c} value={c}>{c}</option>
+                                  <option key={c} value={c}>{SHEAR_WALL_SHORT_LABELS[c]}</option>
                                 ))}
                               </select>
                             </td>
@@ -828,7 +840,7 @@ export function ShearWallsView({
                       <thead>
                         <tr>
                           <th>Wall</th>
-                          <th>SW</th>
+                          <th>SW Type</th>
                           <th className="num">Length (ft)</th>
                           <th className="num">Height (ft)</th>
                           <th className="num">Aspect Ratio</th>
@@ -851,6 +863,7 @@ export function ShearWallsView({
                             <td>
                               <select
                                 className="compact-select"
+                                style={{ minWidth: 168 }}
                                 value={row.swCode}
                                 onChange={(e) =>
                                   updateGridLine(activeGl.id, (g) => ({
@@ -864,7 +877,7 @@ export function ShearWallsView({
                                 }
                               >
                                 {SHEAR_WALL_CODES.map((c) => (
-                                  <option key={c} value={c}>{c}</option>
+                                  <option key={c} value={c}>{SHEAR_WALL_SHORT_LABELS[c]}</option>
                                 ))}
                               </select>
                             </td>
@@ -1060,10 +1073,41 @@ export function ShearWallsView({
               </div>
 
               {activeResult.wallHoldDowns.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <p className="field-hint" style={{ margin: 0 }}>
-                    Optional: Enter <strong>Dead Load (plf)</strong> (permanent roof/floor/wall weight only — no live or snow) and <strong>Roof Uplift (plf)</strong> if wind lifts the roof above. Leave at 0 for a conservative check.
-                  </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <p className="field-hint" style={{ margin: 0, flex: '1 1 320px' }}>
+                      Optional: Enter <strong>Dead Load (plf)</strong> (permanent roof/floor/wall weight only — no live or snow) and <strong>Roof Uplift (plf)</strong> if wind lifts the roof above. Leave at 0 for a conservative check.
+                    </p>
+                    <div className="preset-pills" aria-label="Quick dead load presets">
+                      <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 600 }}>Set DL:</span>
+                      {[
+                        { label: 'Non-bearing: 0', value: 0 },
+                        { label: 'Light roof: 150', value: 150 },
+                        { label: '2-story bearing: 300', value: 300 },
+                      ].map((preset) => (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          className="preset-pill"
+                          onClick={() =>
+                            updateGridLine(activeGl.id, (g) => ({
+                              ...g,
+                              perfWalls: g.perfWalls.map((w) => ({
+                                ...w,
+                                deadLoadPlf: preset.value,
+                              })),
+                              segWalls: g.segWalls.map((w) => ({
+                                ...w,
+                                deadLoadPlf: preset.value,
+                              })),
+                            }))
+                          }
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="table-wrap">
                     <table className="data-table">
                       <thead>

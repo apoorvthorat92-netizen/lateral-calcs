@@ -45,7 +45,10 @@ export function GridPlanSetupView({
   const vertSummary = computeAxisTributaries(state.gridPlan.verticalGrids);
 
   const levelGrids = state.gridLines.filter((g) => g.story === activeLevel);
-  const gridStatusByTag = new Map<string, { id: string; pass: boolean; method: string }>();
+  const gridStatusByTag = new Map<
+    string,
+    { id: string; pass: boolean; method: string; dc: number; tie: string }
+  >();
   for (const gl of levelGrids) {
     const tag = extractGridTag(gl.name);
     const res = calcGridLine(
@@ -59,8 +62,33 @@ export function GridPlanSetupView({
       state.project.asceEdition,
       state.project.buildingCode
     );
-    gridStatusByTag.set(tag, { id: gl.id, pass: res.windPass && res.seismicPass, method: res.effectiveMethod });
+    const dc = Math.max(res.windDc, res.seismicDc);
+    const tie = res.holdDown.selectedModel
+      ? res.holdDown.selectedModel
+      : res.holdDown.notRequired
+        ? 'None'
+        : 'Exceeds';
+    gridStatusByTag.set(tag, {
+      id: gl.id,
+      pass: res.windPass && res.seismicPass,
+      method: res.effectiveMethod,
+      dc,
+      tie,
+    });
   }
+
+  const withSyncedWindDims = (
+    prev: LateralProjectState,
+    nextPlan: LateralProjectState['gridPlan']
+  ) => {
+    const lenFt = computeAxisTributaries(nextPlan.verticalGrids).totalSpanFt;
+    const widFt = computeAxisTributaries(nextPlan.horizontalGrids).totalSpanFt;
+    return {
+      ...prev.wind,
+      lengthFt: lenFt > 0 ? Number(lenFt.toFixed(2)) : prev.wind.lengthFt,
+      widthFt: widFt > 0 ? Number(widFt.toFixed(2)) : prev.wind.widthFt,
+    };
+  };
 
   const updateAxis = (
     axisKey: 'horizontalGrids' | 'verticalGrids',
@@ -84,6 +112,7 @@ export function GridPlanSetupView({
           : prev.gridLines;
       return {
         ...prev,
+        wind: withSyncedWindDims(prev, nextPlan),
         gridPlan: nextPlan,
         gridLines: syncGridLinesWithPlan(
           nextPlan.horizontalGrids,
@@ -116,6 +145,7 @@ export function GridPlanSetupView({
       const nextPlan = { ...prev.gridPlan, [axisKey]: next };
       return {
         ...prev,
+        wind: withSyncedWindDims(prev, nextPlan),
         gridPlan: nextPlan,
         gridLines: syncGridLinesWithPlan(
           nextPlan.horizontalGrids,
@@ -135,6 +165,7 @@ export function GridPlanSetupView({
       };
       return {
         ...prev,
+        wind: withSyncedWindDims(prev, nextPlan),
         gridPlan: nextPlan,
         gridLines: syncGridLinesWithPlan(
           nextPlan.horizontalGrids,
@@ -436,6 +467,8 @@ export function GridPlanSetupView({
                       <th className="num">Dist. to Next (ft)</th>
                       <th className="num">Trib. Width (ft)</th>
                       <th className="center">Status</th>
+                      <th className="num">D/C</th>
+                      <th>Tie</th>
                       <th className="center">Design</th>
                       <th />
                     </tr>
@@ -450,7 +483,7 @@ export function GridPlanSetupView({
                           onMouseEnter={() => setHoveredKey(`H-${h.label}`)}
                           onMouseLeave={() => setHoveredKey(null)}
                         >
-                          <td style={{ width: 72 }}>
+                          <td style={{ width: 64 }}>
                             <input
                               className="compact-input"
                               style={{ textAlign: 'center', fontWeight: 700 }}
@@ -462,7 +495,7 @@ export function GridPlanSetupView({
                               }
                             />
                           </td>
-                          <td className="num" style={{ width: 120 }}>
+                          <td className="num" style={{ width: 108 }}>
                             {isLast ? (
                               <span style={{ color: 'var(--ink-muted)' }}>—</span>
                             ) : (
@@ -489,6 +522,12 @@ export function GridPlanSetupView({
                             ) : (
                               <span style={{ color: 'var(--ink-muted)', fontSize: '0.75rem' }}>—</span>
                             )}
+                          </td>
+                          <td className="num" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
+                            {st ? (Number.isFinite(st.dc) ? st.dc.toFixed(2) : '∞') : '—'}
+                          </td>
+                          <td style={{ fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap', color: st && st.tie !== 'None' ? '#c2410c' : 'var(--ink-muted)' }}>
+                            {st ? st.tie : '—'}
                           </td>
                           <td className="center">
                             <button
@@ -521,7 +560,7 @@ export function GridPlanSetupView({
                       <td>Total</td>
                       <td className="num">{fmt(horizSummary.totalSpanFt, 1)} ft</td>
                       <td className="num">{fmt(horizSummary.totalSpanFt, 1)} ft</td>
-                      <td colSpan={3} />
+                      <td colSpan={5} />
                     </tr>
                   </tfoot>
                 </table>
@@ -550,6 +589,8 @@ export function GridPlanSetupView({
                       <th className="num">Dist. to Next (ft)</th>
                       <th className="num">Trib. Width (ft)</th>
                       <th className="center">Status</th>
+                      <th className="num">D/C</th>
+                      <th>Tie</th>
                       <th className="center">Design</th>
                       <th />
                     </tr>
@@ -564,7 +605,7 @@ export function GridPlanSetupView({
                           onMouseEnter={() => setHoveredKey(`V-${v.label}`)}
                           onMouseLeave={() => setHoveredKey(null)}
                         >
-                          <td style={{ width: 72 }}>
+                          <td style={{ width: 64 }}>
                             <input
                               className="compact-input"
                               style={{ textAlign: 'center', fontWeight: 700 }}
@@ -576,7 +617,7 @@ export function GridPlanSetupView({
                               }
                             />
                           </td>
-                          <td className="num" style={{ width: 120 }}>
+                          <td className="num" style={{ width: 108 }}>
                             {isLast ? (
                               <span style={{ color: 'var(--ink-muted)' }}>—</span>
                             ) : (
@@ -603,6 +644,12 @@ export function GridPlanSetupView({
                             ) : (
                               <span style={{ color: 'var(--ink-muted)', fontSize: '0.75rem' }}>—</span>
                             )}
+                          </td>
+                          <td className="num" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
+                            {st ? (Number.isFinite(st.dc) ? st.dc.toFixed(2) : '∞') : '—'}
+                          </td>
+                          <td style={{ fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap', color: st && st.tie !== 'None' ? '#c2410c' : 'var(--ink-muted)' }}>
+                            {st ? st.tie : '—'}
                           </td>
                           <td className="center">
                             <button
@@ -635,7 +682,7 @@ export function GridPlanSetupView({
                       <td>Total</td>
                       <td className="num">{fmt(vertSummary.totalSpanFt, 1)} ft</td>
                       <td className="num">{fmt(vertSummary.totalSpanFt, 1)} ft</td>
-                      <td colSpan={3} />
+                      <td colSpan={5} />
                     </tr>
                   </tfoot>
                 </table>

@@ -1,6 +1,11 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { DEAD_LOAD_SOURCE_OPTIONS } from '../lib/constants';
-import type { ComputedDeadLoadRow, SeismicResult, WindResult } from '../lib/calculations';
+import {
+  computeAxisTributaries,
+  type ComputedDeadLoadRow,
+  type SeismicResult,
+  type WindResult,
+} from '../lib/calculations';
 import { createId } from '../lib/storage';
 import type { DeadLoadRow, LateralProjectState } from '../lib/types';
 
@@ -9,6 +14,7 @@ interface LoadsViewProps {
   windResult: WindResult;
   seismicResult: SeismicResult;
   onChange: (updater: (prev: LateralProjectState) => LateralProjectState) => void;
+  onEditSetup?: () => void;
 }
 
 const fmt = (n: number, d = 1) =>
@@ -147,8 +153,20 @@ function DeadLoadTable({
   );
 }
 
-export function LoadsView({ state, windResult, seismicResult, onChange }: LoadsViewProps) {
+export function LoadsView({
+  state,
+  windResult,
+  seismicResult,
+  onChange,
+  onEditSetup,
+}: LoadsViewProps) {
   const { wind, seismic } = state;
+
+  const gridLenFt = computeAxisTributaries(state.gridPlan.verticalGrids).totalSpanFt;
+  const gridWidFt = computeAxisTributaries(state.gridPlan.horizontalGrids).totalSpanFt;
+  const dimsOutOfSync =
+    (gridLenFt > 0 && Math.abs(gridLenFt - wind.lengthFt) > 0.1) ||
+    (gridWidFt > 0 && Math.abs(gridWidFt - wind.widthFt) > 0.1);
 
   const updateList = (
     key: 'roofLoads' | 'upperFloorLoads' | 'secondFloorLoads',
@@ -162,6 +180,35 @@ export function LoadsView({ state, windResult, seismicResult, onChange }: LoadsV
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+      {/* Read-only Project Setup Summary Bar */}
+      <div className="summary-bar" aria-label="Active setup parameters">
+        <div className="summary-bar-items">
+          <span className="summary-bar-item">
+            V: <strong>{wind.windSpeedMph} mph</strong>
+          </span>
+          <span className="summary-bar-item">
+            Exp: <strong>{wind.exposure}</strong>
+          </span>
+          <span className="summary-bar-item">
+            H: <strong>{wind.heightFt} ft</strong>
+          </span>
+          <span className="summary-bar-item">
+            Zone: <strong>{wind.zone}</strong>
+          </span>
+          <span className="summary-bar-item">
+            Sds: <strong>{seismic.sds}g</strong>
+          </span>
+          <span className="summary-bar-item">
+            SDC: <strong>{seismic.sdc}</strong>
+          </span>
+        </div>
+        {onEditSetup && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onEditSetup}>
+            Edit in Project Setup <ArrowRight size={13} />
+          </button>
+        )}
+      </div>
+
       {/* Wind Pressure Panel */}
       <section className="panel" aria-labelledby="wind-heading">
         <div className="panel-header">
@@ -193,90 +240,126 @@ export function LoadsView({ state, windResult, seismicResult, onChange }: LoadsV
             </div>
           </div>
 
-          <div className="grid-4">
-            <div className="field-group">
-              <label htmlFor="mwfrs-l" className="field-label">
-                Building Length (ft)
-              </label>
-              <input
-                id="mwfrs-l"
-                type="number"
-                className="text-input mono"
-                value={wind.lengthFt}
-                onChange={(e) =>
-                  onChange((p) => ({
-                    ...p,
-                    wind: { ...p.wind, lengthFt: Number(e.target.value) || 0 },
-                  }))
-                }
-              />
-            </div>
-            <div className="field-group">
-              <label htmlFor="mwfrs-b" className="field-label">
-                Building Width (ft)
-              </label>
-              <input
-                id="mwfrs-b"
-                type="number"
-                className="text-input mono"
-                value={wind.widthFt}
-                onChange={(e) =>
-                  onChange((p) => ({
-                    ...p,
-                    wind: { ...p.wind, widthFt: Number(e.target.value) || 0 },
-                  }))
-                }
-              />
-            </div>
-            <div className="field-group">
-              <label htmlFor="mwfrs-pitch" className="field-label">
-                Roof Pitch (x:12)
-              </label>
-              <input
-                id="mwfrs-pitch"
-                type="number"
-                className="text-input mono"
-                value={wind.roofPitchX12}
-                onChange={(e) =>
-                  onChange((p) => ({
-                    ...p,
-                    wind: { ...p.wind, roofPitchX12: Number(e.target.value) || 0 },
-                  }))
-                }
-              />
-            </div>
-            <div className="field-group">
-              <label htmlFor="mwfrs-g" className="field-label">
-                Gust Factor / Kd
-              </label>
-              <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="grid-3">
+              <div className="field-group">
+                <label htmlFor="mwfrs-l" className="field-label">
+                  Building Length (ft)
+                </label>
                 <input
-                  id="mwfrs-g"
+                  id="mwfrs-l"
                   type="number"
-                  step="0.05"
                   className="text-input mono"
-                  value={wind.gustFactorG}
+                  value={wind.lengthFt}
                   onChange={(e) =>
                     onChange((p) => ({
                       ...p,
-                      wind: { ...p.wind, gustFactorG: Number(e.target.value) || 0.85 },
+                      wind: { ...p.wind, lengthFt: Number(e.target.value) || 0 },
                     }))
                   }
                 />
+              </div>
+              <div className="field-group">
+                <label htmlFor="mwfrs-b" className="field-label">
+                  Building Width (ft)
+                </label>
                 <input
+                  id="mwfrs-b"
                   type="number"
-                  step="0.05"
                   className="text-input mono"
-                  value={wind.kd}
+                  value={wind.widthFt}
                   onChange={(e) =>
                     onChange((p) => ({
                       ...p,
-                      wind: { ...p.wind, kd: Number(e.target.value) || 0.85 },
+                      wind: { ...p.wind, widthFt: Number(e.target.value) || 0 },
+                    }))
+                  }
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="mwfrs-pitch" className="field-label">
+                  Roof Pitch (x:12)
+                </label>
+                <input
+                  id="mwfrs-pitch"
+                  type="number"
+                  className="text-input mono"
+                  value={wind.roofPitchX12}
+                  onChange={(e) =>
+                    onChange((p) => ({
+                      ...p,
+                      wind: { ...p.wind, roofPitchX12: Number(e.target.value) || 0 },
                     }))
                   }
                 />
               </div>
             </div>
+
+            {dimsOutOfSync && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                <span>
+                  Grid Plan total is <strong>{fmt(gridLenFt, 1)}′ × {fmt(gridWidFt, 1)}′</strong>.
+                </span>
+                <button
+                  type="button"
+                  className="inline-sync-link"
+                  onClick={() =>
+                    onChange((p) => ({
+                      ...p,
+                      wind: {
+                        ...p.wind,
+                        lengthFt: Number(gridLenFt.toFixed(2)),
+                        widthFt: Number(gridWidFt.toFixed(2)),
+                      },
+                    }))
+                  }
+                >
+                  <RefreshCw size={12} /> Sync from Grid Plan
+                </button>
+              </div>
+            )}
+
+            <details className="advanced-details">
+              <summary>Advanced Wind Settings (defaults: G = 0.85, Kd = 0.85)</summary>
+              <div className="grid-2" style={{ maxWidth: 420 }}>
+                <div className="field-group">
+                  <label htmlFor="mwfrs-g" className="field-label">
+                    Gust Factor (G)
+                  </label>
+                  <input
+                    id="mwfrs-g"
+                    type="number"
+                    step="0.05"
+                    className="text-input mono"
+                    value={wind.gustFactorG}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        wind: { ...p.wind, gustFactorG: Number(e.target.value) || 0.85 },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field-group">
+                  <label htmlFor="mwfrs-kd" className="field-label">
+                    Directionality Factor (Kd)
+                  </label>
+                  <input
+                    id="mwfrs-kd"
+                    type="number"
+                    step="0.05"
+                    className="text-input mono"
+                    value={wind.kd}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        wind: { ...p.wind, kd: Number(e.target.value) || 0.85 },
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            </details>
           </div>
         </div>
       </section>
