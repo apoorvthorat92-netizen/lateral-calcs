@@ -1,4 +1,5 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, FileDown, FileSpreadsheet, Printer } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, Copy, FileDown, FileSpreadsheet, Printer } from 'lucide-react';
 import { BUILDING_CODE_PRESETS, getDesignCriteria } from '../lib/constants';
 import {
   calcGridLine,
@@ -22,7 +23,8 @@ const fmt = (n: number, d = 0) =>
   Number.isFinite(n) ? n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
 
 export function ExportView({ state, windResult, seismicResult, caps, onReviewGrids }: ExportViewProps) {
-  const pageCount = 1 + state.gridLines.length;
+  const [copied, setCopied] = useState(false);
+  const pageCount = state.gridLines.length > 0 ? 2 + state.gridLines.length : 1;
   const designCriteria = getDesignCriteria(
     state.project.buildingCode,
     state.project.asceEdition,
@@ -50,6 +52,26 @@ export function ExportView({ state, windResult, seismicResult, caps, onReviewGri
   const warningCount = gridResults.reduce((acc, { r }) => acc + r.codeWarnings.length, 0);
   const allReady = gridResults.length > 0 && failingCount === 0;
 
+  const handleCopyCallout = async () => {
+    const header = `${state.project.projectNumber ? `${state.project.projectNumber} — ` : ''}${state.project.name || 'Lateral Calcs'} (${bldgLabel})`;
+    const lines = gridResults.map(({ gl, r }) => {
+      const tie = r.holdDown.selectedModel ?? (r.holdDown.notRequired ? 'No HDUE req’d' : 'EXCEEDS');
+      const swList = [
+        ...r.perfWalls.map((w, i) => `P${i + 1}:${w.swCode}`),
+        ...r.segWalls.map((w, i) => `S${i + 1}:${w.swCode}`),
+      ].join(', ');
+      return `${gl.name} (${gl.story}): ${swList || 'No walls'} | W:${r.windPass ? 'PASS' : 'FAIL'}(${fmt(r.windDc, 2)}) E:${r.seismicPass ? 'PASS' : 'FAIL'}(${fmt(r.seismicDc, 2)}) | ${tie} | ${r.holdDown.anchorBoltCount}x ${r.holdDown.anchorBoltSize} AB @ ${fmt(r.holdDown.anchorBoltSpacingFt, 1)}' O.C.`;
+    });
+    const text = [header, ...lines].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      // fallback ignored
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
       <section className="panel no-print">
@@ -57,8 +79,7 @@ export function ExportView({ state, windResult, seismicResult, caps, onReviewGri
           <div>
             <h2 className="panel-title">Export Report &amp; Schedule</h2>
             <p className="field-hint">
-              Generates a {pageCount}-page engineering PDF ({bldgLabel} · Page 1 summary + 1
-              calculation sheet per grid line).
+              Generates a {pageCount}-page engineering PDF ({bldgLabel} · Summary + Master Grid Plan + 1 sheet per grid line).
             </p>
           </div>
           <div className="export-toolbar">
@@ -69,6 +90,14 @@ export function ExportView({ state, windResult, seismicResult, caps, onReviewGri
             >
               <FileDown size={16} />
               Full PDF Report ({pageCount} {pageCount === 1 ? 'Page' : 'Pages'})
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleCopyCallout}
+            >
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+              {copied ? 'Copied!' : 'Copy Callout'}
             </button>
             <button
               type="button"

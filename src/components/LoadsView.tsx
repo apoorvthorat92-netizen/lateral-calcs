@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { DEAD_LOAD_SOURCE_OPTIONS } from '../lib/constants';
 import {
@@ -8,6 +9,8 @@ import {
 } from '../lib/calculations';
 import { createId } from '../lib/storage';
 import type { DeadLoadRow, LateralProjectState } from '../lib/types';
+
+const UI_PREF_ADV_WIND = 'lateral-calcs-adv-wind-open';
 
 interface LoadsViewProps {
   state: LateralProjectState;
@@ -163,6 +166,13 @@ export function LoadsView({
   onNext,
 }: LoadsViewProps) {
   const { wind, seismic } = state;
+  const [advWindOpen, setAdvWindOpen] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(UI_PREF_ADV_WIND) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   const gridLenFt = computeAxisTributaries(state.gridPlan.verticalGrids).totalSpanFt;
   const gridWidFt = computeAxisTributaries(state.gridPlan.horizontalGrids).totalSpanFt;
@@ -346,7 +356,19 @@ export function LoadsView({
               </div>
             )}
 
-            <details className="advanced-details">
+            <details
+              className="advanced-details"
+              open={advWindOpen}
+              onToggle={(e) => {
+                const isOpen = (e.currentTarget as HTMLDetailsElement).open;
+                setAdvWindOpen(isOpen);
+                try {
+                  window.localStorage.setItem(UI_PREF_ADV_WIND, isOpen ? '1' : '0');
+                } catch {
+                  // ignore
+                }
+              }}
+            >
               <summary>Advanced Wind Settings (defaults: G = 0.85, Kd = 0.85)</summary>
               <div className="grid-2" style={{ maxWidth: 420 }}>
                 <div className="field-group">

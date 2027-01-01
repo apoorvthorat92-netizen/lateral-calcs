@@ -211,7 +211,7 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
     state.project.asceEdition,
     state.project.sdpwsEdition
   );
-  const totalPages = 1 + Math.max(state.gridLines.length, 0);
+  const totalPages = state.gridLines.length > 0 ? 2 + state.gridLines.length : 1;
 
   // PAGE 1: Summary, Wind, Seismic, Capacities
   drawHeader(doc, state, 'Project Summary, Wind Pressure, Seismic Story Shear & Shear Wall Capacities', 1, totalPages);
@@ -339,6 +339,126 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
   });
   doc.setTextColor(15, 23, 42);
 
+  // PAGE 2: Master Grid Plan & Summary Schedule
+  if (state.gridLines.length > 0) {
+    doc.addPage();
+    drawHeader(doc, state, 'Master Grid Plan & Lateral Summary Schedule', 2, totalPages);
+
+    const gridResults = state.gridLines.map((gl) => ({
+      gl,
+      r: calcGridLine(
+        gl,
+        windRes.designPressurePsf,
+        seisRes,
+        caps,
+        state.seismic.sds,
+        state.seismic.sdc,
+        state.project.sdpwsEdition,
+        state.project.asceEdition,
+        state.project.buildingCode
+      ),
+    }));
+
+    const statusByTag = new Map<string, boolean>();
+    for (const { gl, r } of gridResults) {
+      const m = gl.name.match(/\bGRID\s+([A-Z0-9]+)\b/i);
+      const tag = m ? m[1].toUpperCase() : gl.name.trim().toUpperCase();
+      const ok = r.windPass && r.seismicPass && (r.holdDown.notRequired || Boolean(r.holdDown.selectedModel));
+      statusByTag.set(tag, (statusByTag.get(tag) ?? true) && ok);
+    }
+
+    const px = 22;
+    const py = 26;
+    const pw = 172;
+    const ph = 82;
+    doc.setDrawColor(203, 213, 225);
+    doc.setFillColor(248, 250, 252);
+    doc.roundedRect(px, py, pw, ph, 2, 2, 'FD');
+
+    const hSum = computeAxisTributaries(state.gridPlan.horizontalGrids);
+    const vSum = computeAxisTributaries(state.gridPlan.verticalGrids);
+    const bx = px + 22;
+    const by = py + 16;
+    const bw = pw - 42;
+    const bh = ph - 30;
+    const totX = Math.max(vSum.totalSpanFt, 1);
+    const totY = Math.max(hSum.totalSpanFt, 1);
+
+    doc.setDrawColor(100, 116, 139);
+    doc.setLineWidth(0.35);
+    doc.rect(bx, by, bw, bh);
+
+    hSum.items.forEach((h) => {
+      const gyLine = by + (h.positionFt / totY) * bh;
+      const tag = h.label.trim().toUpperCase();
+      const ok = statusByTag.get(tag);
+      doc.setDrawColor(ok === undefined ? 148 : ok ? 21 : 180, ok === undefined ? 163 : ok ? 128 : 35, ok === undefined ? 184 : ok ? 61 : 24);
+      doc.setLineWidth(ok === undefined ? 0.3 : 0.7);
+      doc.line(bx - 5, gyLine, bx + bw + 4, gyLine);
+      if (ok !== undefined) {
+        doc.setFillColor(234, 88, 12);
+        doc.circle(bx + 1.2, gyLine, 1.3, 'F');
+        doc.circle(bx + bw - 1.2, gyLine, 1.3, 'F');
+      }
+      doc.setFillColor(ok === undefined ? 255 : ok ? 21 : 180, ok === undefined ? 255 : ok ? 128 : 35, ok === undefined ? 255 : ok ? 61 : 24);
+      doc.circle(bx - 10, gyLine, 3.6, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(ok === undefined ? 51 : 255, ok === undefined ? 65 : 255, ok === undefined ? 85 : 255);
+      doc.text(h.label, bx - 10, gyLine + 2.2, { align: 'center' });
+    });
+
+    vSum.items.forEach((v) => {
+      const gxLine = bx + (v.positionFt / totX) * bw;
+      const tag = v.label.trim().toUpperCase();
+      const ok = statusByTag.get(tag);
+      doc.setDrawColor(ok === undefined ? 148 : ok ? 21 : 180, ok === undefined ? 163 : ok ? 128 : 35, ok === undefined ? 184 : ok ? 61 : 24);
+      doc.setLineWidth(ok === undefined ? 0.3 : 0.7);
+      doc.line(gxLine, by - 5, gxLine, by + bh + 4);
+      if (ok !== undefined) {
+        doc.setFillColor(234, 88, 12);
+        doc.circle(gxLine, by + 1.2, 1.3, 'F');
+        doc.circle(gxLine, by + bh - 1.2, 1.3, 'F');
+      }
+      doc.setFillColor(ok === undefined ? 255 : ok ? 21 : 180, ok === undefined ? 255 : ok ? 128 : 35, ok === undefined ? 255 : ok ? 61 : 24);
+      doc.circle(gxLine, by - 10, 3.6, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(ok === undefined ? 51 : 255, ok === undefined ? 65 : 255, ok === undefined ? 85 : 255);
+      doc.text(v.label, gxLine, by - 7.8, { align: 'center' });
+    });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      `Overall Plan: ${fmt(vSum.totalSpanFt, 1)}' × ${fmt(hSum.totalSpanFt, 1)}'   |   Green = PASS   |   Red = FAIL   |   Orange Dot = HDUE Hold-Down`,
+      px + pw / 2,
+      py + ph - 3.5,
+      { align: 'center' }
+    );
+    doc.setTextColor(15, 23, 42);
+    doc.setLineWidth(0.2);
+
+    autoTable(doc, {
+      startY: py + ph + 8,
+      theme: 'grid',
+      headStyles: { fillColor: [15, 23, 42] },
+      styles: { fontSize: 7.4, cellPadding: 1.8 },
+      head: [['Grid', 'Story', 'Method', 'Wind (D/C)', 'Seismic (D/C)', 'Tension (lb)', 'Gov. Tie', 'Sill Anchors']],
+      body: gridResults.map(({ gl, r }) => [
+        gl.name,
+        gl.story,
+        r.effectiveMethod === 'NONE' ? '—' : r.effectiveMethod,
+        `${fmt(r.windDc, 2)} ${r.windPass ? 'PASS' : 'FAIL'}`,
+        `${fmt(r.seismicDc, 2)} ${r.seismicPass ? 'PASS' : 'FAIL'}`,
+        fmt(r.holdDown.tensionForceTLb, 0),
+        r.holdDown.selectedModel ?? (r.holdDown.notRequired ? 'None req’d' : 'Exceeds'),
+        `${r.holdDown.anchorBoltCount}× ${r.holdDown.anchorBoltSize} @ ${fmt(r.holdDown.anchorBoltSpacingFt, 1)}'`,
+      ]),
+    });
+  }
+
   // FOLLOWING PAGES: 1 page per Grid Line
   state.gridLines.forEach((gl, idx) => {
     doc.addPage();
@@ -366,7 +486,7 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
       doc,
       state,
       `Grid Line: ${gl.name}  |  ${methodTitle} (${gl.story})`,
-      idx + 2,
+      idx + 3,
       totalPages
     );
 

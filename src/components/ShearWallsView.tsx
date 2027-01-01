@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Anchor, ArrowLeft, ArrowRight, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react';
 import {
   BUILDING_CODE_PRESETS,
@@ -65,10 +65,40 @@ export function ShearWallsView({
   );
   const [selectedId, setSelectedId] = useState<string>(state.gridLines[0]?.id ?? '');
   const [subView, setSubView] = useState<'plan' | 'design'>('plan');
+  const [hoveredWallKey, setHoveredWallKey] = useState<string | null>(null);
+  const [gridSearch, setGridSearch] = useState('');
 
   const levelGridLines = state.gridLines.filter((g) => g.story === activeLevel);
+  const filteredLevelGridLines = gridSearch.trim()
+    ? levelGridLines.filter((g) =>
+        g.name.toLowerCase().includes(gridSearch.trim().toLowerCase())
+      )
+    : levelGridLines;
   const activeGl =
     levelGridLines.find((g) => g.id === selectedId) ?? levelGridLines[0] ?? null;
+
+  useEffect(() => {
+    if (subView !== 'design' || levelGridLines.length <= 1) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isField =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+      if (isField) return;
+      if (e.key === '[' || e.key === ']') {
+        const curIdx = levelGridLines.findIndex((g) => g.id === activeGl?.id);
+        if (curIdx === -1) return;
+        e.preventDefault();
+        const nextIdx =
+          e.key === ']'
+            ? (curIdx + 1) % levelGridLines.length
+            : (curIdx - 1 + levelGridLines.length) % levelGridLines.length;
+        setSelectedId(levelGridLines[nextIdx].id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [subView, levelGridLines, activeGl?.id]);
 
   const handleOpenGrid = (tag: string, axis: 'H' | 'V', tribWidthFt: number, totalSpanFt: number) => {
     const cleanTag = tag.trim().toUpperCase();
@@ -357,12 +387,25 @@ export function ShearWallsView({
           </div>
 
           <div className="gridline-pills">
-            {levelGridLines.length === 0 ? (
+            {levelGridLines.length >= 4 && (
+              <input
+                type="search"
+                className="compact-input"
+                style={{ width: 150, textAlign: 'left' }}
+                placeholder="Search grids…"
+                aria-label="Filter grid lines"
+                value={gridSearch}
+                onChange={(e) => setGridSearch(e.target.value)}
+              />
+            )}
+            {filteredLevelGridLines.length === 0 ? (
               <span className="field-hint">
-                No grid lines on {activeLevel} yet. Click Add Perforated or Add Segmented above.
+                {levelGridLines.length === 0
+                  ? `No grid lines on ${activeLevel} yet. Click Add Perforated or Add Segmented above.`
+                  : `No grids match "${gridSearch}".`}
               </span>
             ) : (
-              levelGridLines.map((gl) => {
+              filteredLevelGridLines.map((gl) => {
                 const res = calcGridLine(
                   gl,
                   windPressurePsf,
@@ -483,7 +526,18 @@ export function ShearWallsView({
                 buildingWidthFt={state.wind.widthFt}
                 onSelectGrid={(id) => setSelectedId(id)}
               />
-              <GridWallDiagram gridLine={activeGl} result={activeResult} />
+              <GridWallDiagram
+                gridLine={activeGl}
+                result={activeResult}
+                highlightedWallKey={hoveredWallKey}
+                onSelectWall={(key) => {
+                  setHoveredWallKey(key);
+                  document.getElementById(`wall-card-${key}`)?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center',
+                  });
+                }}
+              />
             </div>
 
             {/* KPI Status Strip */}
@@ -773,7 +827,18 @@ export function ShearWallsView({
                     </span>
                   </div>
                   {activeResult.perfWalls.map((row, idx) => (
-                    <div key={row.id} className="wall-card">
+                    <div
+                      key={row.id}
+                      id={`wall-card-perf-${row.id}`}
+                      className="wall-card"
+                      style={
+                        hoveredWallKey === `perf-${row.id}`
+                          ? { borderColor: '#0284c7', boxShadow: '0 0 0 2px rgba(2,132,199,0.16)' }
+                          : undefined
+                      }
+                      onMouseEnter={() => setHoveredWallKey(`perf-${row.id}`)}
+                      onMouseLeave={() => setHoveredWallKey(null)}
+                    >
                       <div className="wall-card-head">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                           <span className="wall-type-badge perf">P{idx + 1}</span>
@@ -951,7 +1016,18 @@ export function ShearWallsView({
                     </span>
                   </div>
                   {activeResult.segWalls.map((row, idx) => (
-                    <div key={row.id} className="wall-card">
+                    <div
+                      key={row.id}
+                      id={`wall-card-seg-${row.id}`}
+                      className="wall-card"
+                      style={
+                        hoveredWallKey === `seg-${row.id}`
+                          ? { borderColor: '#0284c7', boxShadow: '0 0 0 2px rgba(2,132,199,0.16)' }
+                          : undefined
+                      }
+                      onMouseEnter={() => setHoveredWallKey(`seg-${row.id}`)}
+                      onMouseLeave={() => setHoveredWallKey(null)}
+                    >
                       <div className="wall-card-head">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                           <span className="wall-type-badge seg">S{idx + 1}</span>

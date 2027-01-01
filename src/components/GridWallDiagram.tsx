@@ -4,6 +4,8 @@ import type { GridLineItem } from '../lib/types';
 interface GridWallDiagramProps {
   gridLine: GridLineItem;
   result: GridLineResult;
+  highlightedWallKey?: string | null;
+  onSelectWall?: (wallKey: string) => void;
 }
 
 interface DrawableWall {
@@ -22,7 +24,12 @@ interface DrawableWall {
   holdDown: WallHoldDownResult | undefined;
 }
 
-export function GridWallDiagram({ gridLine, result }: GridWallDiagramProps) {
+export function GridWallDiagram({
+  gridLine,
+  result,
+  highlightedWallKey,
+  onSelectWall,
+}: GridWallDiagramProps) {
   const hdByKey = new Map<string, WallHoldDownResult>();
   for (const wh of result.wallHoldDowns) {
     hdByKey.set(wh.wallKey, wh);
@@ -252,7 +259,23 @@ export function GridWallDiagram({ gridLine, result }: GridWallDiagramProps) {
               const rightW = Math.max(0, wall.x + wall.pxW - rightX);
 
               return (
-                <g key={wall.key}>
+                <g
+                  key={wall.key}
+                  style={onSelectWall ? { cursor: 'pointer' } : undefined}
+                  onClick={() => onSelectWall?.(wall.key)}
+                >
+                  {highlightedWallKey === wall.key && (
+                    <rect
+                      x={wall.x - 5}
+                      y={topY - 26}
+                      width={wall.pxW + 10}
+                      height={wall.pxH + 34}
+                      rx="6"
+                      fill="rgba(2, 132, 199, 0.08)"
+                      stroke="#0284c7"
+                      strokeWidth="2"
+                    />
+                  )}
                   {/* Top Wall Tag */}
                   <rect
                     x={wall.x + wall.pxW / 2 - pillW / 2}
@@ -434,7 +457,23 @@ export function GridWallDiagram({ gridLine, result }: GridWallDiagramProps) {
 
             // Segmented wall
             return (
-              <g key={wall.key}>
+              <g
+                key={wall.key}
+                style={onSelectWall ? { cursor: 'pointer' } : undefined}
+                onClick={() => onSelectWall?.(wall.key)}
+              >
+                {highlightedWallKey === wall.key && (
+                  <rect
+                    x={wall.x - 5}
+                    y={topY - 26}
+                    width={wall.pxW + 10}
+                    height={wall.pxH + 34}
+                    rx="6"
+                    fill="rgba(2, 132, 199, 0.08)"
+                    stroke="#0284c7"
+                    strokeWidth="2"
+                  />
+                )}
                 {/* Top Wall Tag */}
                 <rect
                   x={wall.x + wall.pxW / 2 - pillW / 2}
