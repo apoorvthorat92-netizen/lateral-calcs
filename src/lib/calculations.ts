@@ -429,6 +429,12 @@ export interface WallHoldDownResult {
   windUpliftLb: number;
   netResistingCreditLb: number;
   tensionAboveLb: number;
+  effectiveArmFt: number;
+  compressionForceCLb: number;
+  anchorBoltSize: string;
+  anchorBoltCount: number;
+  anchorBoltSpacingFt: number;
+  anchorBoltMaxFt: number;
   overturningMomentMo: number;
   resistingMomentMd: number;
   requiredMomentMr: number;
@@ -444,6 +450,8 @@ export interface HoldDownResult {
   governingLabel: string | null;
   totalGridShearLb: number;
   deadLoadFactor: number;
+  holdDownOffsetIn: number;
+  effectiveArmFt: number;
   wallLengthRefFt: number;
   wallHeightFt: number;
   sumFullHeightFt: number;
@@ -453,6 +461,15 @@ export interface HoldDownResult {
   windUpliftPlf: number;
   windUpliftLb: number;
   tensionAboveLb: number;
+  compressionForceCLb: number;
+  anchorBoltSize: string;
+  anchorBoltCount: number;
+  anchorBoltSpacingFt: number;
+  anchorBoltMaxFt: number;
+  estDriftIn: number;
+  driftRatio: number;
+  driftLimitRatio: number;
+  driftPass: boolean;
   shearForceVLb: number;
   overturningMomentMo: number;
   resistingMomentMd: number;
@@ -664,34 +681,66 @@ export function calcGridLine(
     return { notRequired, selectedModel, selectedCapacityLb, callout };
   };
 
-  // Distribute total grid line shear proportionally to each wall's capacity
-  type WallDistEntry = { cap: number; len: number };
+  // Distribute total grid line shear using stiffness-adjusted weighting (2b/h factor for h/b > 2)
+  type WallDistEntry = { cap: number; len: number; ar: number };
   const distEntries: WallDistEntry[] = [
     ...perfWalls.map((w) => ({
       cap: Math.max(0, windGoverns ? w.windCapLb : w.seismicCapLb),
       len: Math.max(0, w.perfLengthFt),
+      ar: w.aspectRatio ?? 0,
     })),
     ...segWalls.map((w) => ({
       cap: Math.max(0, windGoverns ? w.windCapLb : w.seismicCapLb),
       len: Math.max(0, w.lengthFt),
+      ar: w.aspectRatio ?? 0,
     })),
   ];
-  const totalDistCap = distEntries.reduce((s, e) => s + e.cap, 0);
+  const stiffnessWeight = (cap: number, ar: number) =>
+    Math.max(0, cap) * (ar > 2 ? 2 / ar : 1);
+  const totalDistWeight = distEntries.reduce((s, e) => s + stiffnessWeight(e.cap, e.ar), 0);
   const totalDistLen = distEntries.reduce((s, e) => s + e.len, 0);
   const totalWallCount = distEntries.length;
 
-  const getShare = (cap: number, len: number) => {
+  const getShare = (cap: number, len: number, ar: number) => {
     if (totalWallCount === 0) return 0;
     if (totalWallCount === 1) return 1;
-    if (totalDistCap > 0) return Math.max(0, cap) / totalDistCap;
+    if (totalDistWeight > 0) return stiffnessWeight(cap, ar) / totalDistWeight;
     if (totalDistLen > 0) return Math.max(0, len) / totalDistLen;
     return 1 / totalWallCount;
+  };
+
+  // Hold-down bolt edge inset e (in) -> effective moment arm L - 2e
+  const holdDownOffsetIn = Math.max(0, gl.holdDownOffsetIn ?? 0);
+  const offsetFt = holdDownOffsetIn / 12;
+
+  // Conservative 5/8" ASTM F1554 Gr. 36 anchor bolt ASD single-shear parallel-to-grain (NDS)
+  const anchorBoltSize = '5/8"';
+  const boltAllowableLb = useDfSp ? 780 : 660;
+  const calcAnchors = (shearLb: number, wallLenFt: number, unitSeisPlf: number) => {
+    const maxSpacingFt = isHighSdc && unitSeisPlf > 350 ? 4 : 6;
+    if (wallLenFt <= 0) {
+      return { anchorBoltSize, anchorBoltCount: 0, anchorBoltSpacingFt: 0, anchorBoltMaxFt: maxSpacingFt };
+    }
+    const minByCode = Math.max(2, Math.ceil(wallLenFt / maxSpacingFt) + 1);
+    const minByShear = shearLb > 0 ? Math.ceil(shearLb / boltAllowableLb) : 0;
+    const count = Math.max(minByCode, minByShear);
+    const spacingFt = count > 1 ? wallLenFt / (count - 1) : wallLenFt;
+    return {
+      anchorBoltSize,
+      anchorBoltCount: count,
+      anchorBoltSpacingFt: Math.min(maxSpacingFt, spacingFt),
+      anchorBoltMaxFt: maxSpacingFt,
+    };
   };
 
   const wallHoldDowns: WallHoldDownResult[] = [];
 
   perfWalls.forEach((w, i) => {
-    const share = getShare(windGoverns ? w.windCapLb : w.seismicCapLb, w.perfLengthFt);
+    const share = getShare(
+      windGoverns ? w.windCapLb : w.seismicCapLb,
+      w.perfLengthFt,
+      w.aspectRatio ?? 0
+    );
     const shearShareLb = totalGridShearLb * share;
     const wallLengthRefFt = Math.max(0, w.perfLengthFt);
     const effectiveFullHeightFt = Math.min(wallLengthRefFt, Math.max(0, w.fullHeightLengthFt));
@@ -701,14 +750,20 @@ export function calcGridLine(
     const deadLoadWLb = deadLoadPlf * effectiveFullHeightFt;
     const windUpliftLb = windGoverns ? windUpliftPlf * effectiveFullHeightFt : 0;
     const overturningMomentMo = w.wallHeightFt * shearShareLb;
-    // SDPWS §4.3.6.4.2 Eq. 4.3-8: T = V_i * h_i / (Co_i * sum(Li)) - (gamma_D * W_i - W_uplift) / 2 + T_above
-    const effectiveDenom = w.coFactor * effectiveFullHeightFt;
+    // SDPWS §4.3.6.4.2 Eq. 4.3-8 with optional L - 2e bolt offset
+    const effectiveArmFt = Math.max(
+      0.5,
+      effectiveFullHeightFt > 0 ? Math.max(0.5, effectiveFullHeightFt - 2 * offsetFt) : 0
+    );
+    const effectiveDenom = w.coFactor * effectiveArmFt;
     const grossTensionLb = effectiveDenom > 0 ? overturningMomentMo / effectiveDenom : 0;
     const netResistingCreditLb = (deadLoadFactor * deadLoadWLb - windUpliftLb) / 2;
     const tensionForceTLb = Math.max(0, grossTensionLb - netResistingCreditLb) + tensionAboveLb;
+    const compressionForceCLb = tensionForceTLb + deadLoadWLb / 2;
     const resistingMomentMd = netResistingCreditLb * wallLengthRefFt;
     const requiredMomentMr = overturningMomentMo - resistingMomentMd;
     const tie = selectTie(tensionForceTLb);
+    const anchors = calcAnchors(shearShareLb, effectiveFullHeightFt, w.designSeismicPlf);
 
     wallHoldDowns.push({
       wallKey: `perf-${w.id}`,
@@ -728,6 +783,9 @@ export function calcGridLine(
       windUpliftLb,
       netResistingCreditLb,
       tensionAboveLb,
+      effectiveArmFt,
+      compressionForceCLb,
+      ...anchors,
       overturningMomentMo,
       resistingMomentMd,
       requiredMomentMr,
@@ -737,7 +795,11 @@ export function calcGridLine(
   });
 
   segWalls.forEach((w, i) => {
-    const share = getShare(windGoverns ? w.windCapLb : w.seismicCapLb, w.lengthFt);
+    const share = getShare(
+      windGoverns ? w.windCapLb : w.seismicCapLb,
+      w.lengthFt,
+      w.aspectRatio ?? 0
+    );
     const shearShareLb = totalGridShearLb * share;
     const wallLengthRefFt = Math.max(0, w.lengthFt);
     const deadLoadPlf = Math.max(0, w.deadLoadPlf ?? 0);
@@ -746,14 +808,17 @@ export function calcGridLine(
     const deadLoadWLb = deadLoadPlf * wallLengthRefFt;
     const windUpliftLb = windGoverns ? windUpliftPlf * wallLengthRefFt : 0;
     const overturningMomentMo = w.heightFt * shearShareLb;
-    // SDPWS §4.3.6.1.2 Eq. 4.3-7: T = (V_j * h_j - (gamma_D * W_j - W_uplift) * b_j / 2) / b_j + T_above
+    // SDPWS §4.3.6.1.2 Eq. 4.3-7 with optional L - 2e bolt offset
+    const effectiveArmFt = Math.max(0.5, wallLengthRefFt - 2 * offsetFt);
     const netResistingCreditLb = (deadLoadFactor * deadLoadWLb - windUpliftLb) / 2;
     const resistingMomentMd = netResistingCreditLb * wallLengthRefFt;
     const requiredMomentMr = overturningMomentMo - resistingMomentMd;
     const localTensionLb =
-      requiredMomentMr > 0 && wallLengthRefFt > 0 ? requiredMomentMr / wallLengthRefFt : 0;
+      requiredMomentMr > 0 && wallLengthRefFt > 0 ? requiredMomentMr / effectiveArmFt : 0;
     const tensionForceTLb = localTensionLb + tensionAboveLb;
+    const compressionForceCLb = tensionForceTLb + deadLoadWLb / 2;
     const tie = selectTie(tensionForceTLb);
+    const anchors = calcAnchors(shearShareLb, wallLengthRefFt, w.designSeismicPlf);
 
     wallHoldDowns.push({
       wallKey: `seg-${w.id}`,
@@ -773,6 +838,9 @@ export function calcGridLine(
       windUpliftLb,
       netResistingCreditLb,
       tensionAboveLb,
+      effectiveArmFt,
+      compressionForceCLb,
+      ...anchors,
       overturningMomentMo,
       resistingMomentMd,
       requiredMomentMr,
@@ -797,12 +865,35 @@ export function calcGridLine(
         )
       : null;
 
+  // Estimated governing wall deflection (SDPWS Eq. 4.3-1 simplified 3-term estimate)
+  // Double 2x4 boundary post (A = 5.25 in^2, E = 1,400,000 psi), Ga ≈ 13 kips/in (7/16" WSP), δa ≈ 0.03 in
+  const driftLimitRatio = 0.02;
+  let estDriftIn = 0;
+  let driftRatio = 0;
+  if (governingWall && governingWall.effectiveFullHeightFt > 0 && governingWall.wallHeightFt > 0) {
+    const hIn = governingWall.wallHeightFt * 12;
+    const bIn = governingWall.effectiveFullHeightFt * 12;
+    const vPlf = governingWall.shearShareLb / governingWall.effectiveFullHeightFt;
+    const ePsi = useDfSp ? 1_600_000 : 1_400_000;
+    const areaPost = 5.25;
+    const gaKipIn = 13.0;
+    const termBending = (8 * vPlf * Math.pow(governingWall.wallHeightFt, 3)) / (ePsi * areaPost * governingWall.effectiveFullHeightFt);
+    const termShear = (vPlf * governingWall.wallHeightFt) / (1000 * gaKipIn);
+    const termHoldDown = (governingWall.wallHeightFt / governingWall.effectiveFullHeightFt) * 0.03;
+    estDriftIn = Math.max(0, termBending + termShear + termHoldDown);
+    driftRatio = estDriftIn / hIn;
+    void bIn;
+  }
+  const driftPass = driftRatio <= driftLimitRatio;
+
   const holdDown: HoldDownResult = governingWall
     ? {
         equationRef,
         governingLabel: governingWall.label,
         totalGridShearLb,
         deadLoadFactor,
+        holdDownOffsetIn,
+        effectiveArmFt: governingWall.effectiveArmFt,
         wallLengthRefFt: governingWall.wallLengthRefFt,
         wallHeightFt: governingWall.wallHeightFt,
         sumFullHeightFt: governingWall.effectiveFullHeightFt,
@@ -812,6 +903,15 @@ export function calcGridLine(
         windUpliftPlf: governingWall.windUpliftPlf,
         windUpliftLb: governingWall.windUpliftLb,
         tensionAboveLb: governingWall.tensionAboveLb,
+        compressionForceCLb: governingWall.compressionForceCLb,
+        anchorBoltSize: governingWall.anchorBoltSize,
+        anchorBoltCount: governingWall.anchorBoltCount,
+        anchorBoltSpacingFt: governingWall.anchorBoltSpacingFt,
+        anchorBoltMaxFt: governingWall.anchorBoltMaxFt,
+        estDriftIn,
+        driftRatio,
+        driftLimitRatio,
+        driftPass,
         shearForceVLb: governingWall.shearShareLb,
         overturningMomentMo: governingWall.overturningMomentMo,
         resistingMomentMd: governingWall.resistingMomentMd,
@@ -827,6 +927,8 @@ export function calcGridLine(
         governingLabel: null,
         totalGridShearLb,
         deadLoadFactor,
+        holdDownOffsetIn,
+        effectiveArmFt: 0,
         wallLengthRefFt: 0,
         wallHeightFt: 0,
         sumFullHeightFt: 0,
@@ -836,6 +938,15 @@ export function calcGridLine(
         windUpliftPlf: 0,
         windUpliftLb: 0,
         tensionAboveLb: 0,
+        compressionForceCLb: 0,
+        anchorBoltSize,
+        anchorBoltCount: 0,
+        anchorBoltSpacingFt: 0,
+        anchorBoltMaxFt: 6,
+        estDriftIn: 0,
+        driftRatio: 0,
+        driftLimitRatio,
+        driftPass: true,
         shearForceVLb: 0,
         overturningMomentMo: 0,
         resistingMomentMd: 0,
@@ -857,6 +968,19 @@ export function calcGridLine(
   const usesUnblocked = allRows.some((w) => w.swCode === 'SW0');
   const highSeisShear = allRows.some((w) => w.baseSeismicPlf > 350);
 
+  if (allRows.length > 1) {
+    const validArs = allRows.map((w) => w.aspectRatio).filter((ar): ar is number => ar !== null && Number.isFinite(ar));
+    if (validArs.length > 1 && Math.max(...validArs) - Math.min(...validArs) > 1.0) {
+      codeWarnings.push(
+        `Multi-wall stiffness check: Aspect ratios (h/b) vary by ${(Math.max(...validArs) - Math.min(...validArs)).toFixed(2)} across this grid line — shear is distributed using 2b/h stiffness weighting.`
+      );
+    }
+  }
+  if (!driftPass) {
+    codeWarnings.push(
+      `Estimated governing drift (${estDriftIn.toFixed(2)}" = ${(driftRatio * 100).toFixed(2)}% of h) exceeds 2.0% limit — verify full SDPWS Eq. 4.3-1 deflection or stiffen wall.`
+    );
+  }
   if (windGoverns) {
     wallHoldDowns.forEach((wh) => {
       if (wh.windUpliftLb > wh.deadLoadFactor * wh.deadLoadWLb) {
@@ -868,7 +992,7 @@ export function calcGridLine(
   }
   if (effectiveMethod === 'MIXED') {
     codeWarnings.push(
-      `${sdpwsLabel} §4.3.3.4 / §4.3.4: Combined perforated and segmented walls share this grid line. Shear is distributed proportionally to wall capacity — verify collector/drag-strut continuity and diaphragm transfer between walls.`
+      `${sdpwsLabel} §4.3.3.4 / §4.3.4: Combined perforated and segmented walls share this grid line. Shear is distributed proportionally with 2b/h stiffness weighting — verify collector/drag-strut continuity and diaphragm transfer between walls.`
     );
   }
   if (isHighSdc && usesGwb) {

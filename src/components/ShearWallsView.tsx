@@ -1009,6 +1009,28 @@ export function ShearWallsView({
                     <option value="Seismic">Shear V: Seismic</option>
                     <option value="Governing">Shear V: Governing max(W, E)</option>
                   </select>
+                  <label
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.76rem', color: 'var(--ink-secondary)', fontWeight: 600 }}
+                    title="Hold-down anchor bolt edge-to-centerline inset e (in) for L − 2e moment arm"
+                  >
+                    <span>Bolt Inset (in):</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={12}
+                      step={0.5}
+                      className="compact-input"
+                      style={{ width: 58 }}
+                      aria-label="Hold-down bolt inset e in inches"
+                      value={activeGl.holdDownOffsetIn ?? 0}
+                      onChange={(e) =>
+                        updateGridLine(activeGl.id, (g) => ({
+                          ...g,
+                          holdDownOffsetIn: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                    />
+                  </label>
                   <div className="method-toggle">
                     {(['Hold Down', 'Strap Tie'] as TieType[]).map((t) => (
                       <button
@@ -1042,6 +1064,11 @@ export function ShearWallsView({
                 <div className="kpi-card">
                   <div className="kpi-label">Resisting Moment</div>
                   <div className="kpi-value">{fmt(activeResult.holdDown.resistingMomentMd, 0)} lb-ft</div>
+                  {activeResult.holdDown.holdDownOffsetIn > 0 && (
+                    <div className="kpi-sub">
+                      Effective arm: {fmt(activeResult.holdDown.effectiveArmFt, 2)} ft
+                    </div>
+                  )}
                 </div>
                 <div className="kpi-card">
                   <div className="kpi-label">Required Moment</div>
@@ -1062,6 +1089,32 @@ export function ShearWallsView({
                 </div>
               </div>
 
+              {activeResult.wallHoldDowns.length > 0 && (
+                <div className="kpi-strip">
+                  <div className="kpi-card">
+                    <div className="kpi-label">Boundary Post Compression (C)</div>
+                    <div className="kpi-value">{fmt(activeResult.holdDown.compressionForceCLb, 0)} lb</div>
+                    <div className="kpi-sub">Size end studs / post for C + gravity</div>
+                  </div>
+                  <div className="kpi-card">
+                    <div className="kpi-label">Sill Anchor Bolts ({activeResult.holdDown.anchorBoltSize})</div>
+                    <div className="kpi-value">
+                      {activeResult.holdDown.anchorBoltCount} min @ {fmt(activeResult.holdDown.anchorBoltSpacingFt, 1)}′ O.C.
+                    </div>
+                    <div className="kpi-sub">Max spacing {activeResult.holdDown.anchorBoltMaxFt}′ O.C.</div>
+                  </div>
+                  <div className={`kpi-card ${activeResult.holdDown.driftPass ? 'ok' : 'fail'}`}>
+                    <div className="kpi-label">Est. Governing Drift</div>
+                    <div className="kpi-value">
+                      {fmt(activeResult.holdDown.estDriftIn, 2)}&Prime; ({(activeResult.holdDown.driftRatio * 100).toFixed(2)}%)
+                    </div>
+                    <div className="kpi-sub">
+                      {activeResult.holdDown.driftPass ? 'Within' : 'Exceeds'} {(activeResult.holdDown.driftLimitRatio * 100).toFixed(1)}% limit
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div
                 className={`hdu-callout ${
                   activeResult.holdDown.notRequired || activeResult.holdDown.selectedModel
@@ -1072,13 +1125,70 @@ export function ShearWallsView({
                 {activeResult.holdDown.callout}
               </div>
 
-              {activeResult.wallHoldDowns.length > 0 && (
+              {activeResult.wallHoldDowns.length > 0 && (() => {
+                const storyAbove: StoryLevel | null =
+                  activeGl.story === 'First Story'
+                    ? 'Second Story'
+                    : activeGl.story === 'Second Story'
+                      ? 'Third Story'
+                      : null;
+                const matchingAbove = storyAbove
+                  ? state.gridLines.find(
+                      (g) =>
+                        g.story === storyAbove &&
+                        extractGridTag(g.name) === extractGridTag(activeGl.name)
+                    )
+                  : undefined;
+                const pullFromAbove = () => {
+                  if (!matchingAbove) return;
+                  const aboveRes = calcGridLine(
+                    matchingAbove,
+                    windPressurePsf,
+                    seismicResult,
+                    caps,
+                    state.seismic.sds,
+                    state.seismic.sdc,
+                    state.project.sdpwsEdition,
+                    state.project.asceEdition,
+                    state.project.buildingCode
+                  );
+                  const govAboveT = Math.round(aboveRes.holdDown.tensionForceTLb);
+                  updateGridLine(activeGl.id, (g) => ({
+                    ...g,
+                    perfWalls: g.perfWalls.map((w, idx) => {
+                      const matchW = aboveRes.wallHoldDowns.find((aw) => aw.label === `P${idx + 1}`);
+                      return {
+                        ...w,
+                        tensionAboveLb: matchW ? Math.round(matchW.tensionForceTLb) : govAboveT,
+                      };
+                    }),
+                    segWalls: g.segWalls.map((w, idx) => {
+                      const matchW = aboveRes.wallHoldDowns.find((aw) => aw.label === `S${idx + 1}`);
+                      return {
+                        ...w,
+                        tensionAboveLb: matchW ? Math.round(matchW.tensionForceTLb) : govAboveT,
+                      };
+                    }),
+                  }));
+                };
+
+                return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <p className="field-hint" style={{ margin: 0, flex: '1 1 320px' }}>
                       Optional: Enter <strong>Dead Load (plf)</strong> (permanent roof/floor/wall weight only — no live or snow), <strong>Roof Uplift (plf)</strong> if wind lifts the roof above, and <strong>Tension Above (lb)</strong> for stacked walls on multi-story buildings. Leave at 0 for a single-story conservative check.
                     </p>
                     <div className="preset-pills" aria-label="Quick dead load presets">
+                      {matchingAbove && storyAbove && (
+                        <button
+                          type="button"
+                          className="preset-pill"
+                          style={{ borderColor: '#38bdf8', color: '#0369a1', background: '#f0f9ff' }}
+                          onClick={pullFromAbove}
+                        >
+                          Pull T_above from {storyAbove}
+                        </button>
+                      )}
                       <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 600 }}>Set DL:</span>
                       {[
                         { label: 'Non-bearing: 0', value: 0 },
@@ -1239,7 +1349,8 @@ export function ShearWallsView({
                   </table>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {activeResult.codeWarnings.length > 0 && (
                 <div

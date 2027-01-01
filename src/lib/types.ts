@@ -134,6 +134,7 @@ export interface GridLineItem {
   // Overturning / Hold-down
   tieType: TieType;
   overturningSource: OverturningSource;
+  holdDownOffsetIn?: number; // Edge-to-bolt inset e (in) for L - 2e moment arm (default 0)
   note?: string;
 }
 

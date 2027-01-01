@@ -396,4 +396,61 @@ describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
     expect(resStacked.holdDown.tensionAboveLb).toBe(1500);
     expect(resStacked.holdDown.tensionForceTLb).toBeCloseTo(resBase.holdDown.tensionForceTLb + 1500, 4);
   });
+
+  it('uses L - 2e moment arm when holdDownOffsetIn is set', () => {
+    const state = createDefaultState();
+    const seis = calcSeismicLoads(state.seismic, 'ASCE_7_16');
+    const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
+
+    const baseSeg = {
+      ...state.gridLines[0],
+      perfWalls: [],
+      segWalls: [{ id: 's1', swCode: 'SW1' as const, lengthFt: 4, heightFt: 9 }],
+      holdDownOffsetIn: 0,
+    };
+    const insetSeg = { ...baseSeg, holdDownOffsetIn: 3 }; // 2e = 0.5 ft => arm = 3.5 ft
+
+    const r0 = calcGridLine(baseSeg, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    const r3 = calcGridLine(insetSeg, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(r0.holdDown.effectiveArmFt).toBeCloseTo(4, 4);
+    expect(r3.holdDown.effectiveArmFt).toBeCloseTo(3.5, 4);
+    expect(r3.holdDown.tensionForceTLb).toBeGreaterThan(r0.holdDown.tensionForceTLb);
+  });
+
+  it('computes boundary compression force, sill anchor bolts, and drift estimate', () => {
+    const state = createDefaultState();
+    const seis = calcSeismicLoads(state.seismic, 'ASCE_7_16');
+    const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
+
+    const seg = {
+      ...state.gridLines[0],
+      perfWalls: [],
+      segWalls: [{ id: 's1', swCode: 'SW1' as const, lengthFt: 10, heightFt: 9, deadLoadPlf: 200 }],
+    };
+    const res = calcGridLine(seg, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(res.holdDown.compressionForceCLb).toBeCloseTo(res.holdDown.tensionForceTLb + 1000, 4);
+    expect(res.holdDown.anchorBoltCount).toBeGreaterThanOrEqual(3);
+    expect(res.holdDown.anchorBoltSpacingFt).toBeLessThanOrEqual(res.holdDown.anchorBoltMaxFt);
+    expect(res.holdDown.estDriftIn).toBeGreaterThan(0);
+    expect(res.holdDown.driftRatio).toBeCloseTo(res.holdDown.estDriftIn / (9 * 12), 6);
+  });
+
+  it('warns when mixed aspect ratios vary by > 1.0 and uses 2b/h stiffness weighting', () => {
+    const state = createDefaultState();
+    const seis = calcSeismicLoads(state.seismic, 'ASCE_7_16');
+    const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
+
+    const mixedAr = {
+      ...state.gridLines[0],
+      perfWalls: [],
+      segWalls: [
+        { id: 'wide', swCode: 'SW1' as const, lengthFt: 10, heightFt: 9 }, // h/b = 0.9
+        { id: 'narrow', swCode: 'SW1' as const, lengthFt: 3, heightFt: 9 }, // h/b = 3.0
+      ],
+    };
+    const res = calcGridLine(mixedAr, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(res.codeWarnings.some((w) => w.includes('2b/h stiffness weighting'))).toBe(true);
+    const sumShare = res.wallHoldDowns.reduce((s, w) => s + w.shearShareLb, 0);
+    expect(sumShare).toBeCloseTo(res.holdDown.totalGridShearLb, 4);
+  });
 });
