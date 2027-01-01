@@ -1,6 +1,21 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import { DEAD_LOAD_SOURCE_OPTIONS } from '../lib/constants';
+import { ArrowLeft, ArrowRight, Compass, Layers, Plus, RefreshCw, Trash2, Wind } from 'lucide-react';
+import {
+  DEAD_LOAD_SOURCE_OPTIONS,
+  ENCLOSURE_OPTIONS,
+  EXPOSURE_INFO,
+  EXPOSURE_OPTIONS,
+  RISK_CATEGORIES,
+  RISK_INFO,
+  SDC_OPTIONS,
+  SHEAR_WALL_SYSTEM_OPTIONS,
+  SHEAR_WALL_SYSTEM_R,
+  SOIL_OPTIONS,
+  SPECIFIC_GRAVITY_PRESETS,
+  STORY_OPTIONS,
+  ZONE_INFO,
+  ZONE_OPTIONS,
+} from '../lib/constants';
 import {
   computeAxisTributaries,
   type ComputedDeadLoadRow,
@@ -8,7 +23,18 @@ import {
   type WindResult,
 } from '../lib/calculations';
 import { createId } from '../lib/storage';
-import type { DeadLoadRow, LateralProjectState } from '../lib/types';
+import type {
+  DeadLoadRow,
+  EnclosureClass,
+  HorizontalZone,
+  LateralProjectState,
+  RiskCategory,
+  SeismicDesignCategory,
+  ShearWallSystemType,
+  SoilType,
+  StoryCount,
+  WindExposure,
+} from '../lib/types';
 
 const UI_PREF_ADV_WIND = 'lateral-calcs-adv-wind-open';
 
@@ -165,7 +191,8 @@ export function LoadsView({
   onEditSetup,
   onNext,
 }: LoadsViewProps) {
-  const { wind, seismic } = state;
+  const { wind, seismic, shearConfig } = state;
+  const [criteriaOpen, setCriteriaOpen] = useState<boolean>(true);
   const [advWindOpen, setAdvWindOpen] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(UI_PREF_ADV_WIND) === '1';
@@ -217,34 +244,423 @@ export function LoadsView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      {/* Read-only Project Setup Summary Bar */}
-      <div className="summary-bar" aria-label="Active setup parameters">
-        <div className="summary-bar-items">
-          <span className="summary-bar-item">
-            V: <strong>{wind.windSpeedMph} mph</strong>
-          </span>
-          <span className="summary-bar-item">
-            Exp: <strong>{wind.exposure}</strong>
-          </span>
-          <span className="summary-bar-item">
-            H: <strong>{wind.heightFt} ft</strong>
-          </span>
-          <span className="summary-bar-item">
-            Zone: <strong>{wind.zone}</strong>
-          </span>
-          <span className="summary-bar-item">
-            Sds: <strong>{seismic.sds}g</strong>
-          </span>
-          <span className="summary-bar-item">
-            SDC: <strong>{seismic.sdc}</strong>
-          </span>
-        </div>
-        {onEditSetup && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onEditSetup}>
-            Edit in Project Setup <ArrowRight size={13} />
+      {/* Editable Lateral Design Criteria (moved from Project Setup) */}
+      <section className="panel" aria-label="Lateral design inputs">
+        <div className="panel-header" style={{ cursor: 'pointer' }} onClick={() => setCriteriaOpen((v) => !v)}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+            <h2 className="panel-title">Lateral Design Inputs</h2>
+            <div className="summary-bar-items" style={{ fontSize: '0.78rem' }}>
+              <span className="summary-bar-item">V: <strong>{wind.windSpeedMph} mph</strong></span>
+              <span className="summary-bar-item">Exp: <strong>{wind.exposure}</strong></span>
+              <span className="summary-bar-item">Sds: <strong>{seismic.sds}g</strong></span>
+              <span className="summary-bar-item">SDC: <strong>{seismic.sdc}</strong></span>
+              <span className="summary-bar-item">G: <strong>{shearConfig.specificGravity}</strong></span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              setCriteriaOpen((v) => !v);
+            }}
+          >
+            {criteriaOpen ? 'Hide Inputs ▲' : 'Edit Inputs ▼'}
           </button>
+        </div>
+
+        {criteriaOpen && (
+          <div className="panel-body">
+            {/* Wind Inputs */}
+            <div>
+              <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Wind size={15} /> Wind Inputs
+              </h3>
+              <div className="grid-4">
+                <div className="field-group">
+                  <label htmlFor="wind-v" className="field-label">Wind Speed, V (mph)</label>
+                  <input
+                    id="wind-v"
+                    type="number"
+                    className="text-input mono"
+                    value={wind.windSpeedMph}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        wind: { ...p.wind, windSpeedMph: Number(e.target.value) || 0 },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field-group">
+                  <label htmlFor="wind-h" className="field-label">Mean Roof Height, H (ft)</label>
+                  <input
+                    id="wind-h"
+                    type="number"
+                    className="text-input mono"
+                    value={wind.heightFt}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        wind: { ...p.wind, heightFt: Number(e.target.value) || 0 },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field-group">
+                  <label htmlFor="wind-elev" className="field-label">Ground Elevation (ft)</label>
+                  <input
+                    id="wind-elev"
+                    type="number"
+                    className="text-input mono"
+                    value={wind.groundElevationFt}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        wind: { ...p.wind, groundElevationFt: Number(e.target.value) || 0 },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field-group">
+                  <label htmlFor="wind-kzt" className="field-label">
+                    <span className="hint-term" title="Accounts for wind speed-up over hills or escarpments (1.0 on flat terrain)">
+                      Topographic Factor, Kzt
+                    </span>
+                  </label>
+                  <input
+                    id="wind-kzt"
+                    type="number"
+                    step="0.05"
+                    className="text-input mono"
+                    value={wind.kzt}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        wind: { ...p.wind, kzt: Number(e.target.value) || 1 },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field-group">
+                  <label htmlFor="wind-exp" className="field-label">Exposure Category</label>
+                  <select
+                    id="wind-exp"
+                    className="select-input"
+                    value={wind.exposure}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        wind: { ...p.wind, exposure: e.target.value as WindExposure },
+                      }))
+                    }
+                  >
+                    {EXPOSURE_OPTIONS.map((exp) => (
+                      <option key={exp} value={exp}>
+                        Exposure {exp} — {EXPOSURE_INFO[exp].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label htmlFor="wind-enc" className="field-label">Enclosure Classification</label>
+                  <select
+                    id="wind-enc"
+                    className="select-input"
+                    value={wind.enclosure}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        wind: { ...p.wind, enclosure: e.target.value as EnclosureClass },
+                      }))
+                    }
+                  >
+                    {ENCLOSURE_OPTIONS.map((enc) => (
+                      <option key={enc} value={enc}>{enc}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label htmlFor="wind-zone" className="field-label">Horizontal Pressure Zone</label>
+                  <select
+                    id="wind-zone"
+                    className="select-input"
+                    value={wind.zone}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        wind: { ...p.wind, zone: e.target.value as HorizontalZone },
+                      }))
+                    }
+                  >
+                    {ZONE_OPTIONS.map((z) => (
+                      <option key={z} value={z}>
+                        Zone {z} — {ZONE_INFO[z].label} (min {ZONE_INFO[z].minPsf} psf)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label htmlFor="wind-risk" className="field-label">Risk Category</label>
+                  <select
+                    id="wind-risk"
+                    className="select-input"
+                    value={wind.riskCategory}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        wind: { ...p.wind, riskCategory: e.target.value as RiskCategory },
+                      }))
+                    }
+                  >
+                    {RISK_CATEGORIES.map((r) => (
+                      <option key={r} value={r}>{r} — {RISK_INFO[r]}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="divider" />
+
+            {/* Seismic Inputs */}
+            <div>
+              <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Compass size={15} /> Seismic Design Inputs
+              </h3>
+              <div className="grid-4">
+                <div className="field-group">
+                  <label htmlFor="seis-sdc" className="field-label">Seismic Design Category</label>
+                  <select
+                    id="seis-sdc"
+                    className="select-input"
+                    value={seismic.sdc}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        seismic: { ...p.seismic, sdc: e.target.value as SeismicDesignCategory },
+                      }))
+                    }
+                  >
+                    {SDC_OPTIONS.map((s) => (
+                      <option key={s} value={s}>SDC {s}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label htmlFor="seis-stories" className="field-label">Number of Stories</label>
+                  <select
+                    id="seis-stories"
+                    className="select-input"
+                    value={seismic.stories}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        seismic: { ...p.seismic, stories: e.target.value as StoryCount },
+                      }))
+                    }
+                  >
+                    {STORY_OPTIONS.map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label htmlFor="seis-sds" className="field-label">
+                    <span className="hint-term" title="Design short-period spectral acceleration from the ASCE 7 Hazard Tool (in g)">
+                      Sds (g)
+                    </span>
+                  </label>
+                  <input
+                    id="seis-sds"
+                    type="number"
+                    step="0.01"
+                    className="text-input mono"
+                    value={seismic.sds}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        seismic: { ...p.seismic, sds: Number(e.target.value) || 0 },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field-group">
+                  <label htmlFor="seis-snow" className="field-label">Base Snow Load (psf)</label>
+                  <input
+                    id="seis-snow"
+                    type="number"
+                    className="text-input mono"
+                    value={seismic.baseSnowPsf}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        seismic: { ...p.seismic, baseSnowPsf: Number(e.target.value) || 0 },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field-group" style={{ gridColumn: 'span 2' }}>
+                  <label htmlFor="seis-system" className="field-label">Shear Wall System Type</label>
+                  <select
+                    id="seis-system"
+                    className="select-input"
+                    value={seismic.shearWallType}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        seismic: { ...p.seismic, shearWallType: e.target.value as ShearWallSystemType },
+                      }))
+                    }
+                  >
+                    {SHEAR_WALL_SYSTEM_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt} (R = {SHEAR_WALL_SYSTEM_R[opt]})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label htmlFor="seis-soil" className="field-label">Soil Site Class</label>
+                  <select
+                    id="seis-soil"
+                    className="select-input"
+                    value={seismic.soilType}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        seismic: { ...p.seismic, soilType: e.target.value as SoilType },
+                      }))
+                    }
+                  >
+                    {SOIL_OPTIONS.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label htmlFor="seis-rho" className="field-label">
+                    <span className="hint-term" title="Redundancy factor ρ (1.0 or 1.3 per ASCE 7 §12.3.4) and seismic ASD load factor (0.7)">
+                      Redundancy ρ / ASD Factor
+                    </span>
+                  </label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      id="seis-rho"
+                      type="number"
+                      step="0.1"
+                      className="text-input mono"
+                      value={seismic.redundancyRho}
+                      onChange={(e) =>
+                        onChange((p) => ({
+                          ...p,
+                          seismic: { ...p.seismic, redundancyRho: Number(e.target.value) || 1 },
+                        }))
+                      }
+                    />
+                    <input
+                      id="seis-asd"
+                      type="number"
+                      step="0.05"
+                      className="text-input mono"
+                      value={seismic.asdFactor}
+                      onChange={(e) =>
+                        onChange((p) => ({
+                          ...p,
+                          seismic: { ...p.seismic, asdFactor: Number(e.target.value) || 0.7 },
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="divider" />
+
+            {/* Framing Species & SDPWS Factors */}
+            <div>
+              <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Layers size={15} /> Framing Species &amp; SDPWS Factors
+              </h3>
+              <div className="grid-4">
+                <div className="field-group" style={{ gridColumn: 'span 2' }}>
+                  <label htmlFor="sg-preset" className="field-label">Quick Species Preset (Specific Gravity, G)</label>
+                  <select
+                    id="sg-preset"
+                    className="select-input"
+                    value={
+                      SPECIFIC_GRAVITY_PRESETS.some((x) => x.value === shearConfig.specificGravity)
+                        ? String(shearConfig.specificGravity)
+                        : 'custom'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value === 'custom') return;
+                      onChange((p) => ({
+                        ...p,
+                        shearConfig: { ...p.shearConfig, specificGravity: Number(e.target.value) },
+                      }));
+                    }}
+                  >
+                    {SPECIFIC_GRAVITY_PRESETS.map((preset) => (
+                      <option key={preset.label} value={String(preset.value)}>
+                        {preset.label} — G = {preset.value.toFixed(2)}
+                      </option>
+                    ))}
+                    <option value="custom">Custom G</option>
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label htmlFor="sg-val" className="field-label">Specific Gravity, G</label>
+                  <input
+                    id="sg-val"
+                    type="number"
+                    step="0.01"
+                    className="text-input mono"
+                    value={shearConfig.specificGravity}
+                    onChange={(e) =>
+                      onChange((p) => ({
+                        ...p,
+                        shearConfig: { ...p.shearConfig, specificGravity: Number(e.target.value) || 0.43 },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field-group">
+                  <label htmlFor="asd-red" className="field-label">ASD Red. Factors (Wind / Seismic)</label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      id="asd-red"
+                      type="number"
+                      step="0.1"
+                      className="text-input mono"
+                      value={shearConfig.windAsdFactor}
+                      onChange={(e) =>
+                        onChange((p) => ({
+                          ...p,
+                          shearConfig: { ...p.shearConfig, windAsdFactor: Number(e.target.value) || 2.0 },
+                        }))
+                      }
+                    />
+                    <input
+                      type="number"
+                      step="0.1"
+                      className="text-input mono"
+                      value={shearConfig.seismicAsdFactor}
+                      onChange={(e) =>
+                        onChange((p) => ({
+                          ...p,
+                          shearConfig: { ...p.shearConfig, seismicAsdFactor: Number(e.target.value) || 2.8 },
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         )}
-      </div>
+      </section>
 
       {/* Wind Pressure Panel */}
       <section className="panel" aria-labelledby="wind-heading">
