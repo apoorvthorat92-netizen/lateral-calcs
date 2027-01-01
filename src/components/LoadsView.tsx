@@ -1,4 +1,4 @@
-import { ArrowRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { DEAD_LOAD_SOURCE_OPTIONS } from '../lib/constants';
 import {
   computeAxisTributaries,
@@ -15,6 +15,7 @@ interface LoadsViewProps {
   seismicResult: SeismicResult;
   onChange: (updater: (prev: LateralProjectState) => LateralProjectState) => void;
   onEditSetup?: () => void;
+  onNext?: () => void;
 }
 
 const fmt = (n: number, d = 1) =>
@@ -159,6 +160,7 @@ export function LoadsView({
   seismicResult,
   onChange,
   onEditSetup,
+  onNext,
 }: LoadsViewProps) {
   const { wind, seismic } = state;
 
@@ -167,6 +169,31 @@ export function LoadsView({
   const dimsOutOfSync =
     (gridLenFt > 0 && Math.abs(gridLenFt - wind.lengthFt) > 0.1) ||
     (gridWidFt > 0 && Math.abs(gridWidFt - wind.widthFt) > 0.1);
+
+  const fillDeadLoadsFromDims = () => {
+    const L = Math.max(0, wind.lengthFt);
+    const W = Math.max(0, wind.widthFt);
+    const perim = 2 * (L + W);
+    const mapRows = (rows: DeadLoadRow[]) =>
+      rows.map((r) => {
+        if (r.source === 'Roof' || r.source === 'Roof - Snow' || r.source === 'Floor Diaphragm') {
+          return { ...r, lengthFt: L, widthFt: W };
+        }
+        if (r.source === 'Exterior Walls') {
+          return { ...r, lengthFt: perim };
+        }
+        return r;
+      });
+    onChange((prev) => ({
+      ...prev,
+      seismic: {
+        ...prev.seismic,
+        roofLoads: mapRows(prev.seismic.roofLoads),
+        upperFloorLoads: mapRows(prev.seismic.upperFloorLoads),
+        secondFloorLoads: mapRows(prev.seismic.secondFloorLoads),
+      },
+    }));
+  };
 
   const updateList = (
     key: 'roofLoads' | 'upperFloorLoads' | 'secondFloorLoads',
@@ -372,6 +399,15 @@ export function LoadsView({
               Seismic Story Shear ({seismic.stories})
             </h2>
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={fillDeadLoadsFromDims}
+            title="Updates Roof, Roof-Snow, and Floor rows to Building L × W and Exterior Walls to perimeter 2(L + W)"
+          >
+            <RefreshCw size={13} />
+            Fill from {fmt(wind.lengthFt, 0)}′ × {fmt(wind.widthFt, 0)}′
+          </button>
         </div>
 
         <div className="panel-body">
@@ -484,6 +520,19 @@ export function LoadsView({
           )}
         </div>
       </section>
+
+      <div className="step-footer no-print">
+        {onEditSetup ? (
+          <button type="button" className="btn btn-secondary" onClick={onEditSetup}>
+            <ArrowLeft size={14} /> Back to Setup
+          </button>
+        ) : <span />}
+        {onNext && (
+          <button type="button" className="btn btn-primary" onClick={onNext}>
+            Next: Shear Walls <ArrowRight size={14} />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

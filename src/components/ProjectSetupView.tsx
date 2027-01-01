@@ -249,7 +249,9 @@ export function ProjectSetupView({
               </div>
               <div className="field-group">
                 <label htmlFor="wind-kzt" className="field-label">
-                  Topographic Factor, Kzt
+                  <span className="hint-term" title="Accounts for wind speed-up over hills or escarpments (1.0 on flat terrain)">
+                    Topographic Factor, Kzt
+                  </span>
                 </label>
                 <input
                   id="wind-kzt"
@@ -410,7 +412,9 @@ export function ProjectSetupView({
               </div>
               <div className="field-group">
                 <label htmlFor="seis-sds" className="field-label">
-                  Sds (g)
+                  <span className="hint-term" title="Design short-period spectral acceleration from the ASCE 7 Hazard Tool (in g)">
+                    Sds (g)
+                  </span>
                 </label>
                 <input
                   id="seis-sds"
@@ -492,7 +496,9 @@ export function ProjectSetupView({
               </div>
               <div className="field-group">
                 <label htmlFor="seis-rho" className="field-label">
-                  Redundancy ρ / ASD Factor
+                  <span className="hint-term" title="Redundancy factor ρ (1.0 or 1.3 per ASCE 7 §12.3.4) and seismic ASD load factor (0.7)">
+                    Redundancy ρ / ASD Factor
+                  </span>
                 </label>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input

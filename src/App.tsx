@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileDown,
   FilePlus2,
@@ -9,6 +9,7 @@ import {
   Save,
   ShieldCheck,
   Table2,
+  Undo2,
   Wind,
   X,
 } from 'lucide-react';
@@ -36,17 +37,62 @@ import {
 import type { LateralProjectState } from './lib/types';
 
 type TabKey = 'setup' | 'loads' | 'walls' | 'capacities' | 'export';
+type StateUpdater = LateralProjectState | ((prev: LateralProjectState) => LateralProjectState);
+
+const MAX_UNDO = 25;
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('setup');
-  const [state, setState] = useState<LateralProjectState>(() => loadProjectState());
+  const [state, setStateRaw] = useState<LateralProjectState>(() => loadProjectState());
+  const [history, setHistory] = useState<LateralProjectState[]>([]);
+  const [lastSavedAt, setLastSavedAt] = useState<string>(() =>
+    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  );
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const setState = useCallback((updater: StateUpdater) => {
+    setStateRaw((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      if (next === prev) return prev;
+      setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), prev]);
+      return next;
+    });
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    setHistory((h) => {
+      if (h.length === 0) return h;
+      const prev = h[h.length - 1];
+      setStateRaw(prev);
+      setToast({ kind: 'ok', text: 'Undid last change' });
+      return h.slice(0, -1);
+    });
+  }, []);
+
   useEffect(() => {
     saveProjectState(state);
+    setLastSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
   }, [state]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isField =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+      if (isField) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        if (history.length > 0) {
+          e.preventDefault();
+          handleUndo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [history.length, handleUndo]);
 
   useEffect(() => {
     if (!toast) return;
@@ -82,7 +128,7 @@ export function App() {
     setState(createTemplateState(template));
     setShowNewModal(false);
     setActiveTab('setup');
-    setToast({ kind: 'ok', text: `Started new project from "${label}" template` });
+    setToast({ kind: 'ok', text: `Started "${label}" (Undo available)` });
   };
 
   const handleOpenJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -231,6 +277,24 @@ export function App() {
             </div>
           )}
 
+          <div className="top-util-bar no-print">
+            <span className="autosave-tag">
+              <span className="autosave-dot" aria-hidden="true" />
+              Auto-saved locally at {lastSavedAt}
+            </span>
+            <button
+              type="button"
+              id="btn-undo"
+              className="btn btn-secondary btn-sm"
+              disabled={history.length === 0}
+              onClick={handleUndo}
+              title="Undo last change (Ctrl+Z)"
+            >
+              <Undo2 size={13} />
+              Undo{history.length > 0 ? ` (${history.length})` : ''}
+            </button>
+          </div>
+
           <aside className="criteria-card no-print" aria-label="Design criteria">
             <div className="criteria-header">
               <ShieldCheck size={14} />
@@ -263,6 +327,7 @@ export function App() {
               seismicResult={seismicResult}
               onChange={setState}
               onEditSetup={() => setActiveTab('setup')}
+              onNext={() => setActiveTab('walls')}
             />
           )}
 
@@ -273,6 +338,8 @@ export function App() {
               seismicResult={seismicResult}
               caps={caps}
               onChange={setState}
+              onBack={() => setActiveTab('loads')}
+              onNext={() => setActiveTab('export')}
             />
           )}
 

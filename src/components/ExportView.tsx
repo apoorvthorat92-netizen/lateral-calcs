@@ -254,6 +254,14 @@ export function ExportView({ state, windResult, seismicResult, caps, onReviewGri
           </div>
         )}
       </article>
+
+      {onReviewGrids && (
+        <div className="step-footer no-print">
+          <button type="button" className="btn btn-secondary" onClick={onReviewGrids}>
+            ← Back to Shear Walls
+          </button>
+        </div>
+      )}
     </div>
   );
 }
