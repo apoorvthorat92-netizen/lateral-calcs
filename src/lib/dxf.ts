@@ -1,0 +1,845 @@
+import { calcGridLine, calcSeismicLoads, calcShearCapacities, calcWindPressure, computeAxisTributaries } from './calculations';
+import { createId } from './storage';
+import type {
+  GridAxisDef,
+  GridLineItem,
+  LateralProjectState,
+  SegWallRow,
+  ShearWallCode,
+  StoryCount,
+  StoryLevel,
+} from './types';
+
+export type DxfUnit = 'in' | 'ft' | 'mm' | 'm';
+
+export interface DxfLine {
+  layer: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface DxfText {
+  layer: string;
+  text: string;
+  x: number;
+  y: number;
+}
+
+export interface ParsedDxf {
+  fileName: string;
+  layers: string[];
+  detectedUnit: DxfUnit | null;
+  lines: DxfLine[];
+  texts: DxfText[];
+}
+
+export interface AnalyzedGridLine {
+  axis: 'H' | 'V';
+  label: string;
+  positionFt: number;
+  rawPos: number;
+  spacingToNextFt: number;
+  tributaryWidthFt: number;
+  wallsFt: Array<{ startFt: number; endFt: number; lengthFt: number }>;
+  totalWallLengthFt: number;
+}
+
+export interface AnalyzedDxfPlan {
+  unit: DxfUnit;
+  scaleToFt: number;
+  boundsFt: { minX: number; minY: number; maxX: number; maxY: number };
+  totalWidthFt: number; // X span (vertical grids)
+  totalHeightFt: number; // Y span (horizontal grids)
+  horizontalGrids: AnalyzedGridLine[];
+  verticalGrids: AnalyzedGridLine[];
+  matchedWalls: Array<{ x1Ft: number; y1Ft: number; x2Ft: number; y2Ft: number; gridLabel: string; axis: 'H' | 'V' }>;
+  unmatchedWalls: Array<{ x1Ft: number; y1Ft: number; x2Ft: number; y2Ft: number }>;
+  warnings: string[];
+}
+
+const UNIT_TO_FT: Record<DxfUnit, number> = {
+  ft: 1,
+  in: 1 / 12,
+  mm: 1 / 304.8,
+  m: 3.280839895,
+};
+
+function cleanMtext(raw: string): string {
+  return raw
+    .replace(/\\P/gi, ' ')
+    .replace(/\\~+/g, ' ')
+    .replace(/\\[A-Za-z][^;]*;/g, '')
+    .replace(/[{}]/g, '')
+    .replace(/%%[CcDdPp]/g, '')
+    .trim();
+}
+
+function normalizeGridLabel(raw: string): string {
+  const cleaned = cleanMtext(raw).replace(/\s+/g, ' ').trim();
+  const m = cleaned.match(/^GRID\s+([A-Z0-9.\-']+)$/i);
+  return (m ? m[1] : cleaned).toUpperCase().slice(0, 12);
+}
+
+/**
+ * Pure client-side ASCII DXF parser supporting:
+ * - HEADER $INSUNITS
+ * - ENTITIES: LINE, LWPOLYLINE, POLYLINE/VERTEX, TEXT, MTEXT
+ */
+export function parseDxfString(content: string, fileName = 'plan.dxf'): ParsedDxf {
+  const rawLines = content.split(/\r?\n/);
+  const pairs: Array<{ code: number; val: string }> = [];
+  for (let i = 0; i + 1 < rawLines.length; i += 2) {
+    const code = Number(rawLines[i].trim());
+    if (!Number.isFinite(code)) continue;
+    pairs.push({ code, val: rawLines[i + 1].trim() });
+  }
+
+  let section = '';
+  let inInsUnits = false;
+  let detectedUnit: DxfUnit | null = null;
+  const lines: DxfLine[] = [];
+  const texts: DxfText[] = [];
+  const layerSet = new Set<string>();
+
+  let curEntity: string | null = null;
+  let curLayer = '0';
+  let curX1 = 0;
+  let curY1 = 0;
+  let curX2 = 0;
+  let curY2 = 0;
+  let curText = '';
+  let polyClosed = false;
+  let polyVerts: Array<{ x: number; y: number }> = [];
+  let inPolyline = false;
+  let curVertX = 0;
+  let curVertY = 0;
+  let hasVertX = false;
+
+  const pushLayer = (l: string) => {
+    const clean = l.trim() || '0';
+    layerSet.add(clean);
+    return clean;
+  };
+
+  const flushEntity = () => {
+    if (!curEntity) return;
+    if (curEntity === 'LINE') {
+      const layer = pushLayer(curLayer);
+      lines.push({ layer, x1: curX1, y1: curY1, x2: curX2, y2: curY2 });
+    } else if (curEntity === 'LWPOLYLINE') {
+      const layer = pushLayer(curLayer);
+      const count = polyVerts.length;
+      for (let i = 0; i < count - 1; i++) {
+        lines.push({
+          layer,
+          x1: polyVerts[i].x,
+          y1: polyVerts[i].y,
+          x2: polyVerts[i + 1].x,
+          y2: polyVerts[i + 1].y,
+        });
+      }
+      if (polyClosed && count >= 3) {
+        lines.push({
+          layer,
+          x1: polyVerts[count - 1].x,
+          y1: polyVerts[count - 1].y,
+          x2: polyVerts[0].x,
+          y2: polyVerts[0].y,
+        });
+      }
+    } else if (curEntity === 'TEXT' || curEntity === 'MTEXT') {
+      const layer = pushLayer(curLayer);
+      const t = cleanMtext(curText);
+      if (t) {
+        texts.push({ layer, text: t, x: curX1, y: curY1 });
+      }
+    }
+    curEntity = null;
+    curLayer = '0';
+    curX1 = 0;
+    curY1 = 0;
+    curX2 = 0;
+    curY2 = 0;
+    curText = '';
+    polyClosed = false;
+    polyVerts = [];
+  };
+
+  for (let i = 0; i < pairs.length; i++) {
+    const { code, val } = pairs[i];
+
+    if (code === 0 && val === 'SECTION') {
+      const next = pairs[i + 1];
+      section = next && next.code === 2 ? next.val.toUpperCase() : '';
+      continue;
+    }
+    if (code === 0 && val === 'ENDSEC') {
+      flushEntity();
+      if (inPolyline) {
+        const layer = pushLayer(curLayer);
+        for (let k = 0; k < polyVerts.length - 1; k++) {
+          lines.push({ layer, x1: polyVerts[k].x, y1: polyVerts[k].y, x2: polyVerts[k + 1].x, y2: polyVerts[k + 1].y });
+        }
+        inPolyline = false;
+        polyVerts = [];
+      }
+      section = '';
+      inInsUnits = false;
+      continue;
+    }
+
+    if (section === 'HEADER') {
+      if (code === 9) {
+        inInsUnits = val.toUpperCase() === '$INSUNITS';
+      } else if (inInsUnits && code === 70) {
+        const u = Number(val);
+        if (u === 1) detectedUnit = 'in';
+        else if (u === 2) detectedUnit = 'ft';
+        else if (u === 4) detectedUnit = 'mm';
+        else if (u === 6) detectedUnit = 'm';
+        inInsUnits = false;
+      }
+      continue;
+    }
+
+    if (section === 'TABLES' && code === 2 && val.toUpperCase() === 'LAYER') {
+      continue;
+    }
+
+    if (section !== 'ENTITIES') continue;
+
+    if (code === 0) {
+      if (inPolyline) {
+        if (val === 'VERTEX') {
+          if (hasVertX) {
+            polyVerts.push({ x: curVertX, y: curVertY });
+          }
+          curVertX = 0;
+          curVertY = 0;
+          hasVertX = false;
+          continue;
+        }
+        if (val === 'SEQEND') {
+          if (hasVertX) polyVerts.push({ x: curVertX, y: curVertY });
+          const layer = pushLayer(curLayer);
+          for (let k = 0; k < polyVerts.length - 1; k++) {
+            lines.push({ layer, x1: polyVerts[k].x, y1: polyVerts[k].y, x2: polyVerts[k + 1].x, y2: polyVerts[k + 1].y });
+          }
+          if (polyClosed && polyVerts.length >= 3) {
+            lines.push({
+              layer,
+              x1: polyVerts[polyVerts.length - 1].x,
+              y1: polyVerts[polyVerts.length - 1].y,
+              x2: polyVerts[0].x,
+              y2: polyVerts[0].y,
+            });
+          }
+          inPolyline = false;
+          polyVerts = [];
+          polyClosed = false;
+          hasVertX = false;
+          continue;
+        }
+      }
+
+      flushEntity();
+      const up = val.toUpperCase();
+      if (up === 'POLYLINE') {
+        inPolyline = true;
+        curLayer = '0';
+        polyVerts = [];
+        polyClosed = false;
+        hasVertX = false;
+      } else if (up === 'LINE' || up === 'LWPOLYLINE' || up === 'TEXT' || up === 'MTEXT') {
+        curEntity = up;
+        curLayer = '0';
+      }
+      continue;
+    }
+
+    if (inPolyline) {
+      if (code === 8) curLayer = val;
+      else if (code === 70) polyClosed = (Number(val) & 1) === 1;
+      else if (code === 10) {
+        curVertX = Number(val) || 0;
+        hasVertX = true;
+      } else if (code === 20) {
+        curVertY = Number(val) || 0;
+      }
+      continue;
+    }
+
+    if (!curEntity) continue;
+
+    if (code === 8) curLayer = val;
+    else if (curEntity === 'LINE') {
+      if (code === 10) curX1 = Number(val) || 0;
+      else if (code === 20) curY1 = Number(val) || 0;
+      else if (code === 11) curX2 = Number(val) || 0;
+      else if (code === 21) curY2 = Number(val) || 0;
+    } else if (curEntity === 'LWPOLYLINE') {
+      if (code === 70) polyClosed = (Number(val) & 1) === 1;
+      else if (code === 10) polyVerts.push({ x: Number(val) || 0, y: 0 });
+      else if (code === 20 && polyVerts.length > 0) {
+        polyVerts[polyVerts.length - 1].y = Number(val) || 0;
+      }
+    } else if (curEntity === 'TEXT' || curEntity === 'MTEXT') {
+      if (code === 10) curX1 = Number(val) || 0;
+      else if (code === 20) curY1 = Number(val) || 0;
+      else if (code === 1 || code === 3) curText += val;
+    }
+  }
+
+  flushEntity();
+
+  return {
+    fileName,
+    layers: Array.from(layerSet).sort((a, b) => a.localeCompare(b)),
+    detectedUnit,
+    lines,
+    texts,
+  };
+}
+
+export function pickDefaultLayer(layers: string[], preferredExact: string, fallbacks: string[]): string {
+  const lowerExact = preferredExact.toLowerCase();
+  const exact = layers.find((l) => l.toLowerCase() === lowerExact);
+  if (exact) return exact;
+  for (const fb of fallbacks) {
+    const found = layers.find((l) => l.toLowerCase().includes(fb.toLowerCase()));
+    if (found) return found;
+  }
+  return layers[0] ?? preferredExact;
+}
+
+function mergeIntervals(intervals: Array<{ startFt: number; endFt: number }>, mergeGapFt = 0.2): Array<{ startFt: number; endFt: number; lengthFt: number }> {
+  if (intervals.length === 0) return [];
+  const sorted = [...intervals]
+    .map((x) => ({ startFt: Math.min(x.startFt, x.endFt), endFt: Math.max(x.startFt, x.endFt) }))
+    .sort((a, b) => a.startFt - b.startFt);
+  const out: Array<{ startFt: number; endFt: number; lengthFt: number }> = [];
+  let cur = { ...sorted[0] };
+  for (let i = 1; i < sorted.length; i++) {
+    const nx = sorted[i];
+    if (nx.startFt <= cur.endFt + mergeGapFt) {
+      cur.endFt = Math.max(cur.endFt, nx.endFt);
+    } else {
+      out.push({ startFt: cur.startFt, endFt: cur.endFt, lengthFt: cur.endFt - cur.startFt });
+      cur = { ...nx };
+    }
+  }
+  out.push({ startFt: cur.startFt, endFt: cur.endFt, lengthFt: cur.endFt - cur.startFt });
+  return out.filter((s) => s.lengthFt >= 0.5);
+}
+
+export function analyzeDxfFloorPlan(
+  parsed: ParsedDxf,
+  opts: {
+    gridLayer: string;
+    wallLayer: string;
+    unit: DxfUnit;
+    matchToleranceFt?: number;
+  }
+): AnalyzedDxfPlan {
+  const warnings: string[] = [];
+  const scaleToFt = UNIT_TO_FT[opts.unit];
+  const tolFt = Math.max(0.1, opts.matchToleranceFt ?? 0.75);
+  const clusterTolFt = 0.5;
+  const gLayer = opts.gridLayer.toLowerCase();
+  const wLayer = opts.wallLayer.toLowerCase();
+
+  const gridLinesRaw = parsed.lines.filter((l) => l.layer.toLowerCase() === gLayer);
+  const wallLinesRaw = parsed.lines.filter((l) => l.layer.toLowerCase() === wLayer);
+
+  if (gridLinesRaw.length === 0) {
+    warnings.push(`No grid lines found on layer "${opts.gridLayer}".`);
+  }
+  if (wallLinesRaw.length === 0) {
+    warnings.push(`No wall lines found on layer "${opts.wallLayer}".`);
+  }
+
+  // Classify grid lines as horizontal or vertical (in ft)
+  type SegFt = { x1: number; y1: number; x2: number; y2: number; len: number };
+  const hSegs: SegFt[] = [];
+  const vSegs: SegFt[] = [];
+
+  for (const l of gridLinesRaw) {
+    const x1 = l.x1 * scaleToFt;
+    const y1 = l.y1 * scaleToFt;
+    const x2 = l.x2 * scaleToFt;
+    const y2 = l.y2 * scaleToFt;
+    const dx = Math.abs(x2 - x1);
+    const dy = Math.abs(y2 - y1);
+    const len = Math.hypot(dx, dy);
+    if (len < 1.0) continue;
+    if (dy <= dx * 0.05) hSegs.push({ x1, y1, x2, y2, len });
+    else if (dx <= dy * 0.05) vSegs.push({ x1, y1, x2, y2, len });
+  }
+
+  const clusterAxis = (segs: SegFt[], axis: 'H' | 'V') => {
+    const sorted = [...segs].sort((a, b) =>
+      axis === 'H' ? (a.y1 + a.y2) / 2 - (b.y1 + b.y2) / 2 : (a.x1 + a.x2) / 2 - (b.x1 + b.x2) / 2
+    );
+    const groups: Array<{ posSum: number; count: number; minAlong: number; maxAlong: number }> = [];
+    for (const s of sorted) {
+      const pos = axis === 'H' ? (s.y1 + s.y2) / 2 : (s.x1 + s.x2) / 2;
+      const along1 = axis === 'H' ? Math.min(s.x1, s.x2) : Math.min(s.y1, s.y2);
+      const along2 = axis === 'H' ? Math.max(s.x1, s.x2) : Math.max(s.y1, s.y2);
+      const match = groups.find((g) => Math.abs(g.posSum / g.count - pos) <= clusterTolFt);
+      if (match) {
+        match.posSum += pos;
+        match.count += 1;
+        match.minAlong = Math.min(match.minAlong, along1);
+        match.maxAlong = Math.max(match.maxAlong, along2);
+      } else {
+        groups.push({ posSum: pos, count: 1, minAlong: along1, maxAlong: along2 });
+      }
+    }
+    return groups.map((g) => ({
+      pos: g.posSum / g.count,
+      minAlong: g.minAlong,
+      maxAlong: g.maxAlong,
+    }));
+  };
+
+  // Top-to-bottom for Horizontal grids (A, B, C...) matches architectural plan view
+  const hClusters = clusterAxis(hSegs, 'H').sort((a, b) => b.pos - a.pos);
+  // Left-to-right for Vertical grids (1, 2, 3...)
+  const vClusters = clusterAxis(vSegs, 'V').sort((a, b) => a.pos - b.pos);
+
+  // Candidate grid label texts (prefer grid layer or text/label/anno layers)
+  const labelTexts = parsed.texts
+    .filter((t) => {
+      const ly = t.layer.toLowerCase();
+      return (
+        ly === gLayer ||
+        ly.includes('grid') ||
+        ly.includes('bubble') ||
+        ly.includes('anno') ||
+        ly.includes('label') ||
+        ly.includes('text')
+      );
+    })
+    .map((t) => ({
+      label: normalizeGridLabel(t.text),
+      x: t.x * scaleToFt,
+      y: t.y * scaleToFt,
+    }))
+    .filter((t) => t.label.length > 0 && t.label.length <= 8);
+
+  const usedTexts = new Set<number>();
+
+  const findGridLabel = (
+    axis: 'H' | 'V',
+    pos: number,
+    minAlong: number,
+    maxAlong: number,
+    fallbackIdx: number
+  ): string => {
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    const maxPerpDist = 4.0;
+    labelTexts.forEach((t, idx) => {
+      if (usedTexts.has(idx)) return;
+      const perp = axis === 'H' ? Math.abs(t.y - pos) : Math.abs(t.x - pos);
+      if (perp > maxPerpDist) return;
+      const along = axis === 'H' ? t.x : t.y;
+      const distToEnd = Math.min(Math.abs(along - minAlong), Math.abs(along - maxAlong));
+      // Must be near an end of the grid line (within 15 ft) or slightly outside
+      if (along > minAlong + 6 && along < maxAlong - 6) return;
+      const score = perp * 2 + distToEnd;
+      if (distToEnd <= 15 && score < bestDist) {
+        bestDist = score;
+        bestIdx = idx;
+      }
+    });
+    if (bestIdx >= 0) {
+      usedTexts.add(bestIdx);
+      return labelTexts[bestIdx].label;
+    }
+    if (axis === 'H') {
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      return letters[fallbackIdx] ?? `G${fallbackIdx + 1}`;
+    }
+    return String(fallbackIdx + 1);
+  };
+
+  const hDefs = hClusters.map((c, i) => ({
+    label: findGridLabel('H', c.pos, c.minAlong, c.maxAlong, i),
+    rawPos: c.pos,
+    wallsRaw: [] as Array<{ startFt: number; endFt: number }>,
+  }));
+
+  const vDefs = vClusters.map((c, i) => ({
+    label: findGridLabel('V', c.pos, c.minAlong, c.maxAlong, i),
+    rawPos: c.pos,
+    wallsRaw: [] as Array<{ startFt: number; endFt: number }>,
+  }));
+
+  const matchedWalls: AnalyzedDxfPlan['matchedWalls'] = [];
+  const unmatchedWalls: AnalyzedDxfPlan['unmatchedWalls'] = [];
+
+  for (const w of wallLinesRaw) {
+    const x1 = w.x1 * scaleToFt;
+    const y1 = w.y1 * scaleToFt;
+    const x2 = w.x2 * scaleToFt;
+    const y2 = w.y2 * scaleToFt;
+    const dx = Math.abs(x2 - x1);
+    const dy = Math.abs(y2 - y1);
+    if (Math.hypot(dx, dy) < 0.4) continue;
+
+    if (dy <= dx * 0.08 && hDefs.length > 0) {
+      const wy = (y1 + y2) / 2;
+      let best = hDefs[0];
+      let bestD = Math.abs(hDefs[0].rawPos - wy);
+      for (const h of hDefs) {
+        const d = Math.abs(h.rawPos - wy);
+        if (d < bestD) {
+          bestD = d;
+          best = h;
+        }
+      }
+      if (bestD <= tolFt) {
+        best.wallsRaw.push({ startFt: Math.min(x1, x2), endFt: Math.max(x1, x2) });
+        matchedWalls.push({ x1Ft: x1, y1Ft: y1, x2Ft: x2, y2Ft: y2, gridLabel: best.label, axis: 'H' });
+        continue;
+      }
+    } else if (dx <= dy * 0.08 && vDefs.length > 0) {
+      const wx = (x1 + x2) / 2;
+      let best = vDefs[0];
+      let bestD = Math.abs(vDefs[0].rawPos - wx);
+      for (const v of vDefs) {
+        const d = Math.abs(v.rawPos - wx);
+        if (d < bestD) {
+          bestD = d;
+          best = v;
+        }
+      }
+      if (bestD <= tolFt) {
+        best.wallsRaw.push({ startFt: Math.min(y1, y2), endFt: Math.max(y1, y2) });
+        matchedWalls.push({ x1Ft: x1, y1Ft: y1, x2Ft: x2, y2Ft: y2, gridLabel: best.label, axis: 'V' });
+        continue;
+      }
+    }
+    unmatchedWalls.push({ x1Ft: x1, y1Ft: y1, x2Ft: x2, y2Ft: y2 });
+  }
+
+  if (unmatchedWalls.length > 0) {
+    warnings.push(
+      `${unmatchedWalls.length} bearing wall segment${unmatchedWalls.length === 1 ? '' : 's'} did not fall within ${tolFt} ft of a grid line.`
+    );
+  }
+
+  const hAxes: GridAxisDef[] = hDefs.map((h, i) => ({
+    id: `dh-${i}`,
+    label: h.label,
+    spacingToNextFt: i < hDefs.length - 1 ? Number(Math.abs(hDefs[i].rawPos - hDefs[i + 1].rawPos).toFixed(2)) : 0,
+  }));
+  const vAxes: GridAxisDef[] = vDefs.map((v, i) => ({
+    id: `dv-${i}`,
+    label: v.label,
+    spacingToNextFt: i < vDefs.length - 1 ? Number(Math.abs(vDefs[i + 1].rawPos - vDefs[i].rawPos).toFixed(2)) : 0,
+  }));
+
+  const hSum = computeAxisTributaries(hAxes);
+  const vSum = computeAxisTributaries(vAxes);
+
+  const horizontalGrids: AnalyzedGridLine[] = hDefs.map((h, i) => {
+    const wallsFt = mergeIntervals(h.wallsRaw);
+    return {
+      axis: 'H',
+      label: h.label,
+      rawPos: h.rawPos,
+      positionFt: hSum.items[i]?.positionFt ?? 0,
+      spacingToNextFt: hSum.items[i]?.spacingToNextFt ?? 0,
+      tributaryWidthFt: hSum.items[i]?.tributaryWidthFt ?? 0,
+      wallsFt,
+      totalWallLengthFt: wallsFt.reduce((s, w) => s + w.lengthFt, 0),
+    };
+  });
+
+  const verticalGrids: AnalyzedGridLine[] = vDefs.map((v, i) => {
+    const wallsFt = mergeIntervals(v.wallsRaw);
+    return {
+      axis: 'V',
+      label: v.label,
+      rawPos: v.rawPos,
+      positionFt: vSum.items[i]?.positionFt ?? 0,
+      spacingToNextFt: vSum.items[i]?.spacingToNextFt ?? 0,
+      tributaryWidthFt: vSum.items[i]?.tributaryWidthFt ?? 0,
+      wallsFt,
+      totalWallLengthFt: wallsFt.reduce((s, w) => s + w.lengthFt, 0),
+    };
+  });
+
+  const allXs = [
+    ...hSegs.flatMap((s) => [s.x1, s.x2]),
+    ...vSegs.flatMap((s) => [s.x1, s.x2]),
+    ...matchedWalls.flatMap((w) => [w.x1Ft, w.x2Ft]),
+    ...unmatchedWalls.flatMap((w) => [w.x1Ft, w.x2Ft]),
+  ];
+  const allYs = [
+    ...hSegs.flatMap((s) => [s.y1, s.y2]),
+    ...vSegs.flatMap((s) => [s.y1, s.y2]),
+    ...matchedWalls.flatMap((w) => [w.y1Ft, w.y2Ft]),
+    ...unmatchedWalls.flatMap((w) => [w.y1Ft, w.y2Ft]),
+  ];
+
+  const minX = allXs.length > 0 ? Math.min(...allXs) : 0;
+  const maxX = allXs.length > 0 ? Math.max(...allXs) : 40;
+  const minY = allYs.length > 0 ? Math.min(...allYs) : 0;
+  const maxY = allYs.length > 0 ? Math.max(...allYs) : 30;
+
+  return {
+    unit: opts.unit,
+    scaleToFt,
+    boundsFt: { minX, minY, maxX, maxY },
+    totalWidthFt: vSum.totalSpanFt || maxX - minX,
+    totalHeightFt: hSum.totalSpanFt || maxY - minY,
+    horizontalGrids,
+    verticalGrids,
+    matchedWalls,
+    unmatchedWalls,
+    warnings,
+  };
+}
+
+export interface AutoDesignResult {
+  nextState: LateralProjectState;
+  importedGridCount: number;
+  passingCount: number;
+  failingCount: number;
+}
+
+/**
+ * Converts analyzed DXF floor plans (1..3 stories) into full project state,
+ * picks lowest passing SW code (SW1..SW5) per grid line, and carries down
+ * T_above from upper stories automatically.
+ */
+export function buildAutoDesignedState(
+  prevState: LateralProjectState,
+  levelPlans: Partial<Record<StoryLevel, AnalyzedDxfPlan>>,
+  opts: {
+    defaultWallHeightFt: number;
+    autoSelectSw: boolean;
+  }
+): AutoDesignResult {
+  const levelsOrderTopDown: StoryLevel[] = ['Third Story', 'Second Story', 'First Story'];
+  const activeLevels = levelsOrderTopDown.filter((lvl) => Boolean(levelPlans[lvl]));
+  const primaryPlan = levelPlans['First Story'] ?? levelPlans['Second Story'] ?? levelPlans['Third Story'];
+
+  if (!primaryPlan) {
+    return { nextState: prevState, importedGridCount: 0, passingCount: 0, failingCount: 0 };
+  }
+
+  const stories: StoryCount = levelPlans['Third Story']
+    ? 'Three Stories'
+    : levelPlans['Second Story']
+      ? 'Two Stories'
+      : 'One Story';
+
+  const horizontalGrids: GridAxisDef[] = primaryPlan.horizontalGrids.map((h) => ({
+    id: createId('hg'),
+    label: h.label,
+    spacingToNextFt: h.spacingToNextFt,
+  }));
+  const verticalGrids: GridAxisDef[] = primaryPlan.verticalGrids.map((v) => ({
+    id: createId('vg'),
+    label: v.label,
+    spacingToNextFt: v.spacingToNextFt,
+  }));
+
+  const windRes = calcWindPressure(
+    {
+      ...prevState.wind,
+      lengthFt: Number(primaryPlan.totalWidthFt.toFixed(2)) || prevState.wind.lengthFt,
+      widthFt: Number(primaryPlan.totalHeightFt.toFixed(2)) || prevState.wind.widthFt,
+    },
+    prevState.project.asceEdition
+  );
+  const seisRes = calcSeismicLoads(
+    { ...prevState.seismic, stories },
+    prevState.project.asceEdition
+  );
+  const caps = calcShearCapacities(prevState.shearConfig);
+
+  const builtGridLines: GridLineItem[] = [];
+  const aboveTensionByTag = new Map<string, number>();
+
+  for (const lvl of activeLevels) {
+    const plan = levelPlans[lvl]!;
+    const allAxes = [...plan.horizontalGrids, ...plan.verticalGrids];
+    for (const ax of allAxes) {
+      const totalSpanFt = ax.axis === 'H' ? plan.totalHeightFt : plan.totalWidthFt;
+      const tAbove = aboveTensionByTag.get(ax.label.toUpperCase()) ?? 0;
+
+      const segWalls: SegWallRow[] = ax.wallsFt.map((w) => ({
+        id: createId('sw'),
+        swCode: 'SW1',
+        lengthFt: Number(w.lengthFt.toFixed(2)),
+        heightFt: opts.defaultWallHeightFt,
+        tensionAboveLb: tAbove > 0 ? Math.round(tAbove) : 0,
+      }));
+
+      let gl: GridLineItem = {
+        id: createId('gl'),
+        name: `GRID ${ax.label.toUpperCase()}`,
+        method: 'SEG',
+        story: lvl,
+        windHeight1Ft: opts.defaultWallHeightFt,
+        windWidth1Ft: Number(ax.tributaryWidthFt.toFixed(2)),
+        windHeight2Ft: 0,
+        windWidth2Ft: 0,
+        totalBuildingWidthFt: Number(totalSpanFt.toFixed(2)) || 40,
+        seismicTribWidthFt: Number(ax.tributaryWidthFt.toFixed(2)),
+        perfWalls: [],
+        segWalls,
+        tieType: 'Hold Down',
+        overturningSource: 'Governing',
+      };
+
+      if (opts.autoSelectSw && segWalls.length > 0) {
+        const candidates: ShearWallCode[] = ['SW1', 'SW2', 'SW3', 'SW4', 'SW5'];
+        let chosen: ShearWallCode = 'SW5';
+        for (const code of candidates) {
+          const trial: GridLineItem = {
+            ...gl,
+            segWalls: gl.segWalls.map((sw) => ({ ...sw, swCode: code })),
+          };
+          const r = calcGridLine(
+            trial,
+            windRes.designPressurePsf,
+            seisRes,
+            caps,
+            prevState.seismic.sds,
+            prevState.seismic.sdc,
+            prevState.project.sdpwsEdition,
+            prevState.project.asceEdition,
+            prevState.project.buildingCode
+          );
+          if (r.windPass && r.seismicPass) {
+            chosen = code;
+            break;
+          }
+        }
+        gl = {
+          ...gl,
+          segWalls: gl.segWalls.map((sw) => ({ ...sw, swCode: chosen })),
+        };
+      }
+
+      const finalRes = calcGridLine(
+        gl,
+        windRes.designPressurePsf,
+        seisRes,
+        caps,
+        prevState.seismic.sds,
+        prevState.seismic.sdc,
+        prevState.project.sdpwsEdition,
+        prevState.project.asceEdition,
+        prevState.project.buildingCode
+      );
+      aboveTensionByTag.set(ax.label.toUpperCase(), finalRes.holdDown.tensionForceTLb);
+      builtGridLines.push(gl);
+    }
+  }
+
+  let passingCount = 0;
+  let failingCount = 0;
+  for (const gl of builtGridLines) {
+    const r = calcGridLine(
+      gl,
+      windRes.designPressurePsf,
+      seisRes,
+      caps,
+      prevState.seismic.sds,
+      prevState.seismic.sdc,
+      prevState.project.sdpwsEdition,
+      prevState.project.asceEdition,
+      prevState.project.buildingCode
+    );
+    if (r.windPass && r.seismicPass && (r.holdDown.notRequired || Boolean(r.holdDown.selectedModel))) {
+      passingCount++;
+    } else {
+      failingCount++;
+    }
+  }
+
+  return {
+    nextState: {
+      ...prevState,
+      wind: {
+        ...prevState.wind,
+        lengthFt: Number(primaryPlan.totalWidthFt.toFixed(2)) || prevState.wind.lengthFt,
+        widthFt: Number(primaryPlan.totalHeightFt.toFixed(2)) || prevState.wind.widthFt,
+      },
+      seismic: {
+        ...prevState.seismic,
+        stories,
+      },
+      gridPlan: {
+        horizontalGrids: horizontalGrids.length >= 2 ? horizontalGrids : prevState.gridPlan.horizontalGrids,
+        verticalGrids: verticalGrids.length >= 2 ? verticalGrids : prevState.gridPlan.verticalGrids,
+      },
+      gridLines: builtGridLines,
+    },
+    importedGridCount: builtGridLines.length,
+    passingCount,
+    failingCount,
+  };
+}
+
+/** Generates a clean sample DXF (feet) with S-Grids and S-Bearingwalls for testing */
+export function generateSampleDxfString(): string {
+  const out: string[] = [];
+  const push = (code: number, val: string | number) => {
+    out.push(String(code), String(val));
+  };
+  const addLine = (layer: string, x1: number, y1: number, x2: number, y2: number) => {
+    push(0, 'LINE');
+    push(8, layer);
+    push(10, x1); push(20, y1);
+    push(11, x2); push(21, y2);
+  };
+  const addText = (layer: string, x: number, y: number, text: string) => {
+    push(0, 'TEXT');
+    push(8, layer);
+    push(10, x); push(20, y);
+    push(40, 1.5);
+    push(1, text);
+  };
+
+  push(0, 'SECTION'); push(2, 'HEADER');
+  push(9, '$INSUNITS'); push(70, 2); // feet
+  push(0, 'ENDSEC');
+
+  push(0, 'SECTION'); push(2, 'ENTITIES');
+  // Horizontal grids on S-Grids: A (y=30), B (y=15), C (y=0)
+  addLine('S-Grids', -3, 30, 43, 30); addText('S-Grids', -5.5, 30, 'A');
+  addLine('S-Grids', -3, 15, 43, 15); addText('S-Grids', -5.5, 15, 'B');
+  addLine('S-Grids', -3, 0, 43, 0);   addText('S-Grids', -5.5, 0, 'C');
+
+  // Vertical grids on S-Grids: 1 (x=0), 2 (x=20), 3 (x=40)
+  addLine('S-Grids', 0, -3, 0, 33);   addText('S-Grids', 0, 35, '1');
+  addLine('S-Grids', 20, -3, 20, 33); addText('S-Grids', 20, 35, '2');
+  addLine('S-Grids', 40, -3, 40, 33); addText('S-Grids', 40, 35, '3');
+
+  // Bearing walls on S-Bearingwalls
+  addLine('S-Bearingwalls', 0, 30, 12, 30);
+  addLine('S-Bearingwalls', 26, 30, 40, 30);
+  addLine('S-Bearingwalls', 10, 15, 22, 15);
+  addLine('S-Bearingwalls', 0, 0, 14, 0);
+  addLine('S-Bearingwalls', 28, 0, 40, 0);
+
+  addLine('S-Bearingwalls', 0, 0, 0, 12);
+  addLine('S-Bearingwalls', 0, 18, 0, 30);
+  addLine('S-Bearingwalls', 20, 6, 20, 18);
+  addLine('S-Bearingwalls', 40, 0, 40, 14);
+  addLine('S-Bearingwalls', 40, 20, 40, 30);
+
+  push(0, 'ENDSEC');
+  push(0, 'EOF');
+  return out.join('\n');
+}
