@@ -7,8 +7,10 @@ import {
   calcSeismicLoads,
   calcShearCapacities,
   calcWindPressure,
+  computeAxisTributaries,
+  type GridLineResult,
 } from './calculations';
-import type { LateralProjectState } from './types';
+import type { GridLineItem, LateralProjectState } from './types';
 
 function safeSlug(s: string): string {
   return (
@@ -43,6 +45,160 @@ function drawHeader(doc: jsPDF, state: LateralProjectState, subtitle: string, pa
     { align: 'right' }
   );
   doc.setTextColor(15, 23, 42);
+}
+
+function drawGridSchematics(
+  doc: jsPDF,
+  state: LateralProjectState,
+  gl: GridLineItem,
+  res: GridLineResult,
+  startY: number
+): number {
+  const boxH = 34;
+  const planX = 14;
+  const planW = 58;
+  const elevX = planX + planW + 6;
+  const elevW = 124;
+
+  const extractTag = (name: string) => {
+    const m = name.match(/\bGRID\s+([A-Z0-9]+)\b/i);
+    return m ? m[1].toUpperCase() : name.trim().toUpperCase();
+  };
+  const activeTag = extractTag(gl.name);
+
+  // LEFT BOX: Vector Mini Grid Plan
+  doc.setDrawColor(203, 213, 225);
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(planX, startY, planW, boxH, 1.5, 1.5, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text('GRID PLAN', planX + 2.5, startY + 4);
+
+  const hSum = computeAxisTributaries(state.gridPlan.horizontalGrids);
+  const vSum = computeAxisTributaries(state.gridPlan.verticalGrids);
+  const padL = 8;
+  const padR = 5;
+  const padT = 9;
+  const padB = 5;
+  const dw = planW - padL - padR;
+  const dh = boxH - padT - padB;
+  const totX = Math.max(vSum.totalSpanFt, 1);
+  const totY = Math.max(hSum.totalSpanFt, 1);
+
+  doc.setDrawColor(148, 163, 184);
+  doc.setLineWidth(0.25);
+  doc.rect(planX + padL, startY + padT, dw, dh);
+
+  hSum.items.forEach((h) => {
+    const y = startY + padT + (h.positionFt / totY) * dh;
+    const isAct = h.label.trim().toUpperCase() === activeTag;
+    doc.setDrawColor(isAct ? 2 : 148, isAct ? 132 : 163, isAct ? 199 : 184);
+    doc.setLineWidth(isAct ? 0.8 : 0.25);
+    doc.line(planX + padL, y, planX + padL + dw, y);
+    if (isAct) {
+      doc.setFillColor(234, 88, 12);
+      doc.circle(planX + padL + 1, y, 0.9, 'F');
+      doc.circle(planX + padL + dw - 1, y, 0.9, 'F');
+    }
+    doc.setFont('helvetica', isAct ? 'bold' : 'normal');
+    doc.setFontSize(5.5);
+    doc.setTextColor(isAct ? 2 : 71, isAct ? 132 : 85, isAct ? 199 : 105);
+    doc.text(h.label, planX + padL - 2.2, y + 1.5, { align: 'right' });
+  });
+
+  vSum.items.forEach((v) => {
+    const x = planX + padL + (v.positionFt / totX) * dw;
+    const isAct = v.label.trim().toUpperCase() === activeTag;
+    doc.setDrawColor(isAct ? 2 : 148, isAct ? 132 : 163, isAct ? 199 : 184);
+    doc.setLineWidth(isAct ? 0.8 : 0.25);
+    doc.line(x, startY + padT, x, startY + padT + dh);
+    if (isAct) {
+      doc.setFillColor(234, 88, 12);
+      doc.circle(x, startY + padT + 1, 0.9, 'F');
+      doc.circle(x, startY + padT + dh - 1, 0.9, 'F');
+    }
+    doc.setFont('helvetica', isAct ? 'bold' : 'normal');
+    doc.setFontSize(5.5);
+    doc.setTextColor(isAct ? 2 : 71, isAct ? 132 : 85, isAct ? 199 : 105);
+    doc.text(v.label, x, startY + padT - 1.5, { align: 'center' });
+  });
+
+  // RIGHT BOX: Vector Shear Wall Elevation Schematic
+  doc.setDrawColor(203, 213, 225);
+  doc.setFillColor(248, 250, 252);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(elevX, startY, elevW, boxH, 1.5, 1.5, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text('ELEVATION SCHEMATIC (ORANGE = HDUE / STRAP)', elevX + 2.5, startY + 4);
+
+  const items = [
+    ...res.perfWalls.map((w, i) => ({
+      label: `P${i + 1}`,
+      sw: w.swCode,
+      lenFt: Math.max(1, w.perfLengthFt),
+      isPerf: true,
+    })),
+    ...res.segWalls.map((w, i) => ({
+      label: `S${i + 1}`,
+      sw: w.swCode,
+      lenFt: Math.max(1, w.lengthFt),
+      isPerf: false,
+    })),
+  ];
+
+  const baseY = startY + boxH - 6.5;
+  doc.setDrawColor(100, 116, 139);
+  doc.setLineWidth(0.35);
+  doc.line(elevX + 4, baseY, elevX + elevW - 4, baseY);
+
+  if (items.length === 0) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7);
+    doc.setTextColor(148, 163, 184);
+    doc.text('No shear walls assigned', elevX + elevW / 2, startY + boxH / 2 + 2, { align: 'center' });
+  } else {
+    const gap = 4;
+    const availW = elevW - 12 - gap * Math.max(0, items.length - 1);
+    const totalLen = items.reduce((s, it) => s + it.lenFt, 0);
+    let cx = elevX + 6;
+    const wallH = 16;
+
+    items.forEach((it) => {
+      const wMm = Math.max(12, (it.lenFt / Math.max(totalLen, 1)) * availW);
+      if (it.isPerf) {
+        doc.setFillColor(224, 242, 254);
+        doc.setDrawColor(3, 105, 161);
+      } else {
+        doc.setFillColor(204, 251, 241);
+        doc.setDrawColor(15, 118, 110);
+      }
+      doc.setLineWidth(0.4);
+      doc.rect(cx, baseY - wallH, wMm, wallH, 'FD');
+
+      // Orange HDUE hold-down markers at both ends
+      doc.setFillColor(234, 88, 12);
+      doc.circle(cx + 1.2, baseY - 1.5, 1.0, 'F');
+      doc.circle(cx + wMm - 1.2, baseY - 1.5, 1.0, 'F');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`${it.label} (${it.sw})`, cx + wMm / 2, baseY - wallH / 2 - 0.5, { align: 'center' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(5.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`${fmt(it.lenFt, 0)}'`, cx + wMm / 2, baseY + 3.5, { align: 'center' });
+
+      cx += wMm + gap;
+    });
+  }
+
+  doc.setTextColor(15, 23, 42);
+  doc.setLineWidth(0.2);
+  return startY + boxH + 5;
 }
 
 export function downloadFullLateralPdf(state: LateralProjectState): void {
@@ -214,7 +370,7 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
       totalPages
     );
 
-    let gy = 26;
+    let gy = drawGridSchematics(doc, state, gl, res, 22);
     autoTable(doc, {
       startY: gy,
       theme: 'grid',

@@ -188,6 +188,21 @@ export function ShearWallsView({
     setSelectedId(newId);
   };
 
+  const copyGridLineToStory = (gl: GridLineItem, targetStory: StoryLevel) => {
+    if (targetStory === gl.story) return;
+    const newId = createId('gl');
+    const copy: GridLineItem = {
+      ...gl,
+      id: newId,
+      story: targetStory,
+      perfWalls: gl.perfWalls.map((w) => ({ ...w, id: createId('pw'), tensionAboveLb: 0 })),
+      segWalls: gl.segWalls.map((w) => ({ ...w, id: createId('sw'), tensionAboveLb: 0 })),
+    };
+    onChange((prev) => ({ ...prev, gridLines: [...prev.gridLines, copy] }));
+    setActiveLevel(targetStory);
+    setSelectedId(newId);
+  };
+
   const deleteGridLine = (id: string) => {
     onChange((prev) => {
       const next = prev.gridLines.filter((g) => g.id !== id);
@@ -402,7 +417,27 @@ export function ShearWallsView({
                 </span>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {availableLevels.length > 1 && (
+                <select
+                  className="compact-select"
+                  value=""
+                  aria-label="Copy grid line to another story"
+                  onChange={(e) => {
+                    const target = e.target.value as StoryLevel;
+                    if (target) copyGridLineToStory(activeGl, target);
+                  }}
+                >
+                  <option value="">Copy to Story…</option>
+                  {availableLevels
+                    .filter((lvl) => lvl !== activeGl.story)
+                    .map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        → {lvl}
+                      </option>
+                    ))}
+                </select>
+              )}
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"

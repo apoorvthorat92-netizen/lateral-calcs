@@ -96,3 +96,57 @@ export function parseProjectJson(text: string): LateralProjectState {
     lrpItems: Array.isArray(parsed.lrpItems) ? parsed.lrpItems : [],
   };
 }
+
+const RECENTS_KEY = 'lateral-calcs-recents-v1';
+const MAX_RECENTS = 10;
+
+export interface RecentProjectEntry {
+  id: string;
+  projectNumber: string;
+  name: string;
+  gridCount: number;
+  updatedAt: string;
+  state: LateralProjectState;
+}
+
+export function loadRecentProjects(): RecentProjectEntry[] {
+  try {
+    const raw = window.localStorage.getItem(RECENTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RecentProjectEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentProject(state: LateralProjectState): RecentProjectEntry[] {
+  const num = state.project.projectNumber.trim();
+  const name = state.project.name.trim() || 'Untitled Project';
+  const id = `${num}::${name}`.toLowerCase();
+  const entry: RecentProjectEntry = {
+    id,
+    projectNumber: num,
+    name,
+    gridCount: state.gridLines.length,
+    updatedAt: new Date().toISOString(),
+    state,
+  };
+  const next = [entry, ...loadRecentProjects().filter((r) => r.id !== id)].slice(0, MAX_RECENTS);
+  try {
+    window.localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+  return next;
+}
+
+export function deleteRecentProject(id: string): RecentProjectEntry[] {
+  const next = loadRecentProjects().filter((r) => r.id !== id);
+  try {
+    window.localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+  return next;
+}

@@ -4,11 +4,13 @@ import {
   FilePlus2,
   FolderCog,
   FolderOpen,
+  History,
   Layers,
   LogOut,
   Save,
   ShieldCheck,
   Table2,
+  Trash2,
   Undo2,
   Wind,
   X,
@@ -29,10 +31,14 @@ import {
   type ProjectTemplateKey,
 } from './lib/constants';
 import {
+  deleteRecentProject,
   downloadProjectJson,
   loadProjectState,
+  loadRecentProjects,
   parseProjectJson,
   saveProjectState,
+  saveRecentProject,
+  type RecentProjectEntry,
 } from './lib/storage';
 import type { LateralProjectState } from './lib/types';
 
@@ -50,6 +56,8 @@ export function App() {
   );
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
+  const [showRecentsModal, setShowRecentsModal] = useState(false);
+  const [recents, setRecents] = useState<RecentProjectEntry[]>(() => loadRecentProjects());
   const fileRef = useRef<HTMLInputElement>(null);
 
   const setState = useCallback((updater: StateUpdater) => {
@@ -121,14 +129,25 @@ export function App() {
 
   const handleSaveJson = () => {
     downloadProjectJson(state);
+    setRecents(saveRecentProject(state));
     setToast({ kind: 'ok', text: 'Saved project .json file' });
   };
 
   const handleStartTemplate = (template: ProjectTemplateKey, label: string) => {
-    setState(createTemplateState(template));
+    setRecents(saveRecentProject(state));
+    const next = createTemplateState(template);
+    setState(next);
     setShowNewModal(false);
     setActiveTab('setup');
     setToast({ kind: 'ok', text: `Started "${label}" (Undo available)` });
+  };
+
+  const handleOpenRecent = (entry: RecentProjectEntry) => {
+    setRecents(saveRecentProject(state));
+    setState(entry.state);
+    setShowRecentsModal(false);
+    setActiveTab('walls');
+    setToast({ kind: 'ok', text: `Switched to "${entry.name}"` });
   };
 
   const handleOpenJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -138,7 +157,9 @@ export function App() {
     try {
       const text = await file.text();
       const loaded = parseProjectJson(text);
+      setRecents(saveRecentProject(state));
       setState(loaded);
+      setRecents(saveRecentProject(loaded));
       setToast({
         kind: 'ok',
         text: `Opened "${file.name}" (${loaded.gridLines.length} grid line${loaded.gridLines.length === 1 ? '' : 's'})`,
@@ -243,6 +264,18 @@ export function App() {
           >
             <FilePlus2 size={16} />
             <span>New Project</span>
+          </button>
+          <button
+            type="button"
+            id="btn-recent-projects"
+            className="sidebar-action-btn"
+            onClick={() => {
+              setRecents(loadRecentProjects());
+              setShowRecentsModal(true);
+            }}
+          >
+            <History size={16} />
+            <span>Recent{recents.length > 0 ? ` (${recents.length})` : ''}</span>
           </button>
           <button
             type="button"
@@ -409,6 +442,73 @@ export function App() {
                 <strong>Blank Project</strong>
                 <span>Clean slate with a minimal 30′ × 20′ grid plan and no pre-filled walls.</span>
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showRecentsModal && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="recent-projects-title"
+          onClick={() => setShowRecentsModal(false)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 id="recent-projects-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
+                Recent Projects
+              </h3>
+              <button
+                type="button"
+                className="btn btn-danger-ghost btn-sm"
+                aria-label="Close modal"
+                onClick={() => setShowRecentsModal(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="field-hint" style={{ margin: 0 }}>
+              Projects are stored locally in this browser when you save, open, or switch jobs.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
+              {recents.length === 0 ? (
+                <div className="sheet-block" style={{ color: 'var(--ink-muted)', fontSize: '0.84rem', textAlign: 'center', padding: 16 }}>
+                  No recent projects saved yet. Click <strong>Save Project</strong> to pin the current job here.
+                </div>
+              ) : (
+                recents.map((entry) => (
+                  <div
+                    key={entry.id}
+                    style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                  >
+                    <button
+                      type="button"
+                      className="template-option"
+                      style={{ flex: 1 }}
+                      onClick={() => handleOpenRecent(entry)}
+                    >
+                      <strong>
+                        {entry.projectNumber ? `${entry.projectNumber} — ` : ''}
+                        {entry.name}
+                      </strong>
+                      <span>
+                        {entry.gridCount} grid line{entry.gridCount === 1 ? '' : 's'} ·{' '}
+                        {new Date(entry.updatedAt).toLocaleDateString()}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger-ghost btn-sm"
+                      title={`Remove ${entry.name} from recents`}
+                      onClick={() => setRecents(deleteRecentProject(entry.id))}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

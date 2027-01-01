@@ -84,28 +84,42 @@ export function CapacitiesView({ state, caps, onChange }: CapacitiesViewProps) {
                   <th className="num">Side 1 Nom</th>
                   <th className="num">Side 2 Nom</th>
                   <th className="num">Seismic ASD (plf)</th>
+                  <th className="num" title="Used automatically in Step 3 when SDC is D or D1 (excludes GWB on SW2–SW4)">
+                    Seis SDC D/D1 (plf)
+                  </th>
                   <th className="num">Wind ASD (plf)</th>
                 </tr>
               </thead>
               <tbody>
-                {caps.walls.map((w) => (
-                  <tr key={w.code}>
-                    <td><strong>{w.code}</strong></td>
-                    <td>
-                      <span className={`status-badge ${w.blocked ? 'info' : 'ok'}`}>
-                        {w.blocked ? 'Blocked' : 'Unblocked'}
-                      </span>
-                    </td>
-                    <td>{w.description}</td>
-                    <td className="num">{fmt(w.side1Nominal, 0)}</td>
-                    <td className="num">{fmt(w.side2Nominal, 0)}</td>
-                    <td className="num"><strong>{fmt(w.seismicAsdPlf, 1)}</strong></td>
-                    <td className="num"><strong>{fmt(w.windAsdPlf, 1)}</strong></td>
-                  </tr>
-                ))}
+                {caps.walls.map((w) => {
+                  const isGwb = w.code === 'SW2' || w.code === 'SW3' || w.code === 'SW4';
+                  return (
+                    <tr key={w.code}>
+                      <td><strong>{w.code}</strong></td>
+                      <td>
+                        <span className={`status-badge ${w.blocked ? 'info' : 'ok'}`}>
+                          {w.blocked ? 'Blocked' : 'Unblocked'}
+                        </span>
+                      </td>
+                      <td>{w.description}</td>
+                      <td className="num">{fmt(w.side1Nominal, 0)}</td>
+                      <td className="num">{fmt(w.side2Nominal, 0)}</td>
+                      <td className="num" style={isGwb ? { color: 'var(--ink-muted)', textDecoration: 'line-through' } : undefined}>
+                        <strong>{fmt(w.seismicAsdPlf, 1)}</strong>
+                      </td>
+                      <td className="num" style={isGwb ? { color: '#c2410c' } : undefined}>
+                        <strong>{fmt(w.side1SeismicAsdPlf, 1)}</strong>
+                      </td>
+                      <td className="num"><strong>{fmt(w.windAsdPlf, 1)}</strong></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+          <p className="field-hint" style={{ margin: 0 }}>
+            <strong>Note:</strong> Current project is <strong>SDC {state.seismic.sdc}</strong>. In SDC D/D1, Step 3 automatically excludes the gypsum wallboard (GWB) side on <strong>SW2–SW4</strong> for seismic resistance (using the orange <em>Seis SDC D/D1</em> column). GWB remains included for wind.
+          </p>
         </div>
       </section>
 
