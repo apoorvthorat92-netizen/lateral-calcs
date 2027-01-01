@@ -460,6 +460,34 @@ export function ShearWallsView({
                         ? 'Segmented'
                         : 'No Walls'}
                 </span>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: '0.76rem',
+                    fontWeight: 600,
+                    color: activeGl.isInterior ? '#0369a1' : 'var(--ink-secondary)',
+                    background: activeGl.isInterior ? '#e0f2fe' : 'var(--surface-subtle)',
+                    border: `1px solid ${activeGl.isInterior ? '#7dd3fc' : 'var(--border)'}`,
+                    borderRadius: 6,
+                    padding: '3px 8px',
+                    cursor: 'pointer',
+                  }}
+                  title="Tag as an interior shear wall line to enable the interior detailing checklist (diaphragm blocking, drag struts, continuous footing)"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(activeGl.isInterior)}
+                    onChange={(e) =>
+                      updateGridLine(activeGl.id, (g) => ({
+                        ...g,
+                        isInterior: e.target.checked,
+                      }))
+                    }
+                  />
+                  Interior Wall
+                </label>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -844,6 +872,38 @@ export function ShearWallsView({
                       <div className="wall-card-head">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                           <span className="wall-type-badge perf">P{idx + 1}</span>
+                          {row.isInterior && (
+                            <span
+                              style={{
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                padding: '2px 6px',
+                                borderRadius: 4,
+                                background: '#e0f2fe',
+                                color: '#0369a1',
+                                border: '1px solid #7dd3fc',
+                              }}
+                              title="Interior shear wall — check diaphragm blocking, drag struts, and footing below"
+                            >
+                              Interior
+                            </span>
+                          )}
+                          {(row.offsetFromGridFt ?? 0) > 0.75 && (
+                            <span
+                              style={{
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                padding: '2px 6px',
+                                borderRadius: 4,
+                                background: '#fef3c7',
+                                color: '#b45309',
+                                border: '1px solid #fcd34d',
+                              }}
+                              title={`Offset ${(row.offsetFromGridFt ?? 0).toFixed(1)} ft from grid line — verify collector/blocking transfer`}
+                            >
+                              Offset {(row.offsetFromGridFt ?? 0).toFixed(1)}′
+                            </span>
+                          )}
                           <select
                             className="compact-select"
                             style={{ minWidth: 220 }}
@@ -1033,6 +1093,38 @@ export function ShearWallsView({
                       <div className="wall-card-head">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                           <span className="wall-type-badge seg">S{idx + 1}</span>
+                          {row.isInterior && (
+                            <span
+                              style={{
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                padding: '2px 6px',
+                                borderRadius: 4,
+                                background: '#e0f2fe',
+                                color: '#0369a1',
+                                border: '1px solid #7dd3fc',
+                              }}
+                              title="Interior shear wall — check diaphragm blocking, drag struts, and footing below"
+                            >
+                              Interior
+                            </span>
+                          )}
+                          {(row.offsetFromGridFt ?? 0) > 0.75 && (
+                            <span
+                              style={{
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                padding: '2px 6px',
+                                borderRadius: 4,
+                                background: '#fef3c7',
+                                color: '#b45309',
+                                border: '1px solid #fcd34d',
+                              }}
+                              title={`Offset ${(row.offsetFromGridFt ?? 0).toFixed(1)} ft from grid line — verify collector/blocking transfer`}
+                            >
+                              Offset {(row.offsetFromGridFt ?? 0).toFixed(1)}′
+                            </span>
+                          )}
                           <select
                             className="compact-select"
                             style={{ minWidth: 220 }}

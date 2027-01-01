@@ -978,6 +978,25 @@ export function calcGridLine(
       );
     }
   }
+  perfWalls.forEach((w, i) => {
+    if ((w.offsetFromGridFt ?? 0) > 0.75) {
+      codeWarnings.push(
+        `Wall P${i + 1}: Offset ${(w.offsetFromGridFt ?? 0).toFixed(1)} ft from ${gl.name} — verify out-of-plane collector/sub-diaphragm blocking transfer (IBC §2306 / SDPWS; prescriptive IRC §R602.10.1.3 allows ≤ 4 ft).`
+      );
+    }
+  });
+  segWalls.forEach((w, i) => {
+    if ((w.offsetFromGridFt ?? 0) > 0.75) {
+      codeWarnings.push(
+        `Wall S${i + 1}: Offset ${(w.offsetFromGridFt ?? 0).toFixed(1)} ft from ${gl.name} — verify out-of-plane collector/sub-diaphragm blocking transfer (IBC §2306 / SDPWS; prescriptive IRC §R602.10.1.3 allows ≤ 4 ft).`
+      );
+    }
+  });
+  if (gl.isInterior || perfWalls.some((w) => w.isInterior) || segWalls.some((w) => w.isInterior)) {
+    codeWarnings.push(
+      `Interior shear wall checklist: (1) Connect top directly to diaphragm above with blocking/straps (not just dropped ceiling), (2) provide drag-strut/collector continuity into wall, (3) verify continuous footing or thickened slab below (not unreinforced 4" slab-on-grade).`
+    );
+  }
   if (!driftPass) {
     codeWarnings.push(
       `Estimated governing drift (${estDriftIn.toFixed(2)}" = ${(driftRatio * 100).toFixed(2)}% of h) exceeds 2.0% limit — verify full SDPWS Eq. 4.3-1 deflection or stiffen wall.`

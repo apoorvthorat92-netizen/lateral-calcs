@@ -103,6 +103,8 @@ export interface PerfWallRow {
   deadLoadPlf?: number; // Permanent dead load bearing on wall (default 0 plf conservative)
   windUpliftPlf?: number; // Concurrent ASD roof wind uplift (0.6W, plf) deducted when wind governs
   tensionAboveLb?: number; // Hold-down tension carried down from stacked wall above (lb)
+  offsetFromGridFt?: number; // Out-of-plane offset distance from grid line (ft)
+  isInterior?: boolean; // Interior shear wall (e.g. from S-nonbearing layer)
 }
 
 export interface SegWallRow {
@@ -113,6 +115,8 @@ export interface SegWallRow {
   deadLoadPlf?: number; // Permanent dead load bearing on wall (default 0 plf conservative)
   windUpliftPlf?: number; // Concurrent ASD roof wind uplift (0.6W, plf) deducted when wind governs
   tensionAboveLb?: number; // Hold-down tension carried down from stacked wall above (lb)
+  offsetFromGridFt?: number; // Out-of-plane offset distance from grid line (ft)
+  isInterior?: boolean; // Interior shear wall (e.g. from S-nonbearing layer)
 }
 
 export interface GridLineItem {
@@ -135,6 +139,7 @@ export interface GridLineItem {
   tieType: TieType;
   overturningSource: OverturningSource;
   holdDownOffsetIn?: number; // Edge-to-bolt inset e (in) for L - 2e moment arm (default 0)
+  isInterior?: boolean; // Interior shear wall line checklist flag
   note?: string;
 }
 

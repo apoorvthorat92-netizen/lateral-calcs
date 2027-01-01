@@ -26,6 +26,7 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
   const [previewLevel, setPreviewLevel] = useState<StoryLevel>('First Story');
   const [gridLayer, setGridLayer] = useState<string>('S-Grids');
   const [wallLayer, setWallLayer] = useState<string>('S-Bearingwalls');
+  const [interiorWallLayer, setInteriorWallLayer] = useState<string>('S-nonbearing');
   const [unitOverride, setUnitOverride] = useState<'auto' | DxfUnit>('auto');
   const [defaultWallHeightFt, setDefaultWallHeightFt] = useState<number>(9);
   const [matchToleranceFt, setMatchToleranceFt] = useState<number>(0.75);
@@ -59,6 +60,10 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
         if (Object.keys(prev).length === 0) {
           setGridLayer(pickDefaultLayer(parsed.layers, 'S-Grids', ['s-grid', 'grid']));
           setWallLayer(pickDefaultLayer(parsed.layers, 'S-Bearingwalls', ['bearing', 's-sw', 'wall']));
+          const nonbearingMatch = parsed.layers.find(
+            (l) => l.toLowerCase() === 's-nonbearing' || l.toLowerCase().includes('nonbearing') || l.toLowerCase().includes('interior')
+          );
+          setInteriorWallLayer(nonbearingMatch ?? '');
         }
         return next;
       });
@@ -77,12 +82,14 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
       out[lvl] = analyzeDxfFloorPlan(p, {
         gridLayer,
         wallLayer,
+        interiorWallLayer: interiorWallLayer || undefined,
         unit,
         matchToleranceFt,
+        offsetLimitFt: 4.0,
       });
     }
     return out;
-  }, [filesByLevel, gridLayer, wallLayer, unitOverride, matchToleranceFt]);
+  }, [filesByLevel, gridLayer, wallLayer, interiorWallLayer, unitOverride, matchToleranceFt]);
 
   const uploadedLevels = LEVELS.filter((lvl) => Boolean(analyzedByLevel[lvl]));
   const activePlan =
@@ -134,7 +141,7 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
               Import DXF Floor Plans &amp; Auto-Design
             </h3>
             <p className="field-hint" style={{ marginTop: 2 }}>
-              Upload separate <code>.dxf</code> plans per level using layers <strong>S-Grids</strong> (lines + grid name text) and <strong>S-Bearingwalls</strong>.
+              Upload separate <code>.dxf</code> plans per level using layers <strong>S-Grids</strong> (lines + grid name text), <strong>S-Bearingwalls</strong>, and optional <strong>S-nonbearing</strong> (interior shear walls).
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -233,7 +240,7 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
         </div>
 
         {/* Layer & Parsing Settings */}
-        <div className="grid-4">
+        <div className="grid-3">
           <div className="field-group">
             <label className="field-label">Grid Layer</label>
             {allLayers.length > 0 ? (
@@ -259,6 +266,30 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
             )}
           </div>
           <div className="field-group">
+            <label className="field-label">Interior Wall Layer (Optional)</label>
+            {allLayers.length > 0 ? (
+              <select
+                className="select-input"
+                value={interiorWallLayer}
+                onChange={(e) => setInteriorWallLayer(e.target.value)}
+              >
+                <option value="">(None)</option>
+                {allLayers.map((l) => (
+                  <option key={l} value={l}>{l}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                className="text-input mono"
+                placeholder="S-nonbearing"
+                value={interiorWallLayer}
+                onChange={(e) => setInteriorWallLayer(e.target.value)}
+              />
+            )}
+          </div>
+        </div>
+        <div className="grid-3">
+          <div className="field-group">
             <label className="field-label">Units</label>
             <select
               className="select-input"
@@ -273,27 +304,27 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
             </select>
           </div>
           <div className="field-group">
-            <label className="field-label">Wall Height / Tol (ft)</label>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <input
-                type="number"
-                className="text-input mono"
-                min={4}
-                step={0.5}
-                title="Default wall height (ft)"
-                value={defaultWallHeightFt}
-                onChange={(e) => setDefaultWallHeightFt(Number(e.target.value) || 9)}
-              />
-              <input
-                type="number"
-                className="text-input mono"
-                min={0.1}
-                step={0.25}
-                title="Grid-to-wall match tolerance (ft)"
-                value={matchToleranceFt}
-                onChange={(e) => setMatchToleranceFt(Number(e.target.value) || 0.75)}
-              />
-            </div>
+            <label className="field-label">Default Wall Height (ft)</label>
+            <input
+              type="number"
+              className="text-input mono"
+              min={4}
+              step={0.5}
+              value={defaultWallHeightFt}
+              onChange={(e) => setDefaultWallHeightFt(Number(e.target.value) || 9)}
+            />
+          </div>
+          <div className="field-group">
+            <label className="field-label">Collinear Tolerance (ft)</label>
+            <input
+              type="number"
+              className="text-input mono"
+              min={0.1}
+              step={0.25}
+              title="Walls within this distance match cleanly; walls up to 4.0 ft are pulled in with an offset warning"
+              value={matchToleranceFt}
+              onChange={(e) => setMatchToleranceFt(Number(e.target.value) || 0.75)}
+            />
           </div>
         </div>
 
@@ -305,7 +336,10 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
                 Detected Plan — {previewLevel}
               </span>
               <span className="diagram-meta">
-                {activePlan.totalWidthFt.toFixed(1)}′ × {activePlan.totalHeightFt.toFixed(1)}′ · {activePlan.matchedWalls.length} matched / {activePlan.unmatchedWalls.length} unmatched
+                {activePlan.totalWidthFt.toFixed(1)}′ × {activePlan.totalHeightFt.toFixed(1)}′ · {activePlan.matchedWalls.length} matched
+                {activePlan.interiorWallCount > 0 ? ` (${activePlan.interiorWallCount} interior)` : ''}
+                {activePlan.offsetWallCount > 0 ? ` · ${activePlan.offsetWallCount} offset ≤4′` : ''}
+                {activePlan.unmatchedWalls.length > 0 ? ` · ${activePlan.unmatchedWalls.length} unmatched` : ''}
               </span>
             </div>
             {(() => {
@@ -319,70 +353,93 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
               const my = (y: number) => svgH - (oy + (y - b.minY) * scale);
 
               return (
-                <svg viewBox={`0 0 ${svgW} ${svgH}`} style={{ width: '100%', height: 'auto', display: 'block', background: '#fff' }}>
-                  {/* Horizontal Grids */}
-                  {activePlan.horizontalGrids.map((h) => (
-                    <g key={`h-${h.label}`}>
+                <>
+                  <svg viewBox={`0 0 ${svgW} ${svgH}`} style={{ width: '100%', height: 'auto', display: 'block', background: '#fff' }}>
+                    {/* Horizontal Grids */}
+                    {activePlan.horizontalGrids.map((h) => (
+                      <g key={`h-${h.label}`}>
+                        <line
+                          x1={pad}
+                          y1={my(h.rawPos)}
+                          x2={svgW - pad}
+                          y2={my(h.rawPos)}
+                          stroke="#94a3b8"
+                          strokeWidth="1"
+                          strokeDasharray="5 4"
+                        />
+                        <circle cx={pad - 12} cy={my(h.rawPos)} r="9" fill="#0f172a" />
+                        <text x={pad - 12} y={my(h.rawPos) + 3} fontSize="8" fontWeight="700" fill="#fff" textAnchor="middle">
+                          {h.label}
+                        </text>
+                      </g>
+                    ))}
+                    {/* Vertical Grids */}
+                    {activePlan.verticalGrids.map((v) => (
+                      <g key={`v-${v.label}`}>
+                        <line
+                          x1={mx(v.rawPos)}
+                          y1={pad}
+                          x2={mx(v.rawPos)}
+                          y2={svgH - pad}
+                          stroke="#94a3b8"
+                          strokeWidth="1"
+                          strokeDasharray="5 4"
+                        />
+                        <circle cx={mx(v.rawPos)} cy={pad - 12} r="9" fill="#0f172a" />
+                        <text x={mx(v.rawPos)} y={pad - 9} fontSize="8" fontWeight="700" fill="#fff" textAnchor="middle">
+                          {v.label}
+                        </text>
+                      </g>
+                    ))}
+                    {/* Unmatched walls (> 4 ft from any grid) */}
+                    {activePlan.unmatchedWalls.map((w, i) => (
                       <line
-                        x1={pad}
-                        y1={my(h.rawPos)}
-                        x2={svgW - pad}
-                        y2={my(h.rawPos)}
-                        stroke="#94a3b8"
-                        strokeWidth="1"
-                        strokeDasharray="5 4"
+                        key={`u-${i}`}
+                        x1={mx(w.x1Ft)}
+                        y1={my(w.y1Ft)}
+                        x2={mx(w.x2Ft)}
+                        y2={my(w.y2Ft)}
+                        stroke="#dc2626"
+                        strokeWidth="3"
+                        strokeDasharray="4 3"
                       />
-                      <circle cx={pad - 12} cy={my(h.rawPos)} r="9" fill="#0f172a" />
-                      <text x={pad - 12} y={my(h.rawPos) + 3} fontSize="8" fontWeight="700" fill="#fff" textAnchor="middle">
-                        {h.label}
-                      </text>
-                    </g>
-                  ))}
-                  {/* Vertical Grids */}
-                  {activePlan.verticalGrids.map((v) => (
-                    <g key={`v-${v.label}`}>
-                      <line
-                        x1={mx(v.rawPos)}
-                        y1={pad}
-                        x2={mx(v.rawPos)}
-                        y2={svgH - pad}
-                        stroke="#94a3b8"
-                        strokeWidth="1"
-                        strokeDasharray="5 4"
-                      />
-                      <circle cx={mx(v.rawPos)} cy={pad - 12} r="9" fill="#0f172a" />
-                      <text x={mx(v.rawPos)} y={pad - 9} fontSize="8" fontWeight="700" fill="#fff" textAnchor="middle">
-                        {v.label}
-                      </text>
-                    </g>
-                  ))}
-                  {/* Unmatched walls */}
-                  {activePlan.unmatchedWalls.map((w, i) => (
-                    <line
-                      key={`u-${i}`}
-                      x1={mx(w.x1Ft)}
-                      y1={my(w.y1Ft)}
-                      x2={mx(w.x2Ft)}
-                      y2={my(w.y2Ft)}
-                      stroke="#d97706"
-                      strokeWidth="3"
-                      strokeDasharray="4 3"
-                    />
-                  ))}
-                  {/* Matched walls */}
-                  {activePlan.matchedWalls.map((w, i) => (
-                    <line
-                      key={`m-${i}`}
-                      x1={mx(w.x1Ft)}
-                      y1={my(w.y1Ft)}
-                      x2={mx(w.x2Ft)}
-                      y2={my(w.y2Ft)}
-                      stroke="#0f766e"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                    />
-                  ))}
-                </svg>
+                    ))}
+                    {/* Matched walls */}
+                    {activePlan.matchedWalls.map((w, i) => {
+                      const stroke = w.isOffset
+                        ? '#d97706'
+                        : w.isInterior
+                          ? '#0284c7'
+                          : '#0f766e';
+                      return (
+                        <line
+                          key={`m-${i}`}
+                          x1={mx(w.x1Ft)}
+                          y1={my(w.y1Ft)}
+                          x2={mx(w.x2Ft)}
+                          y2={my(w.y2Ft)}
+                          stroke={stroke}
+                          strokeWidth="5"
+                          strokeLinecap="round"
+                        />
+                      );
+                    })}
+                  </svg>
+                  <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', padding: '6px 12px', fontSize: '0.72rem', color: 'var(--ink-secondary)', borderTop: '1px solid var(--border)', background: 'var(--surface-subtle)' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <span style={{ width: 12, height: 4, borderRadius: 2, background: '#0f766e', display: 'inline-block' }} /> Bearing
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <span style={{ width: 12, height: 4, borderRadius: 2, background: '#0284c7', display: 'inline-block' }} /> Interior (S-nonbearing)
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <span style={{ width: 12, height: 4, borderRadius: 2, background: '#d97706', display: 'inline-block' }} /> Offset (0.75–4′)
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <span style={{ width: 12, height: 0, borderTop: '2.5px dashed #dc2626', display: 'inline-block' }} /> Unmatched (&gt;4′)
+                    </span>
+                  </div>
+                </>
               );
             })()}
           </div>

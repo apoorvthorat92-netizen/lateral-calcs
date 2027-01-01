@@ -35,6 +35,14 @@ export interface ParsedDxf {
   texts: DxfText[];
 }
 
+export interface AnalyzedWallSegment {
+  startFt: number;
+  endFt: number;
+  lengthFt: number;
+  offsetFromGridFt: number;
+  isInterior: boolean;
+}
+
 export interface AnalyzedGridLine {
   axis: 'H' | 'V';
   label: string;
@@ -42,7 +50,7 @@ export interface AnalyzedGridLine {
   rawPos: number;
   spacingToNextFt: number;
   tributaryWidthFt: number;
-  wallsFt: Array<{ startFt: number; endFt: number; lengthFt: number }>;
+  wallsFt: AnalyzedWallSegment[];
   totalWallLengthFt: number;
 }
 
@@ -54,8 +62,20 @@ export interface AnalyzedDxfPlan {
   totalHeightFt: number; // Y span (horizontal grids)
   horizontalGrids: AnalyzedGridLine[];
   verticalGrids: AnalyzedGridLine[];
-  matchedWalls: Array<{ x1Ft: number; y1Ft: number; x2Ft: number; y2Ft: number; gridLabel: string; axis: 'H' | 'V' }>;
-  unmatchedWalls: Array<{ x1Ft: number; y1Ft: number; x2Ft: number; y2Ft: number }>;
+  matchedWalls: Array<{
+    x1Ft: number;
+    y1Ft: number;
+    x2Ft: number;
+    y2Ft: number;
+    gridLabel: string;
+    axis: 'H' | 'V';
+    offsetFromGridFt: number;
+    isInterior: boolean;
+    isOffset: boolean;
+  }>;
+  unmatchedWalls: Array<{ x1Ft: number; y1Ft: number; x2Ft: number; y2Ft: number; isInterior: boolean }>;
+  offsetWallCount: number;
+  interiorWallCount: number;
   warnings: string[];
 }
 
@@ -314,23 +334,48 @@ export function pickDefaultLayer(layers: string[], preferredExact: string, fallb
   return layers[0] ?? preferredExact;
 }
 
-function mergeIntervals(intervals: Array<{ startFt: number; endFt: number }>, mergeGapFt = 0.2): Array<{ startFt: number; endFt: number; lengthFt: number }> {
+function mergeIntervals(
+  intervals: Array<{ startFt: number; endFt: number; offsetFromGridFt: number; isInterior: boolean }>,
+  mergeGapFt = 0.2
+): AnalyzedWallSegment[] {
   if (intervals.length === 0) return [];
+  // Group by (isInterior, approximate offset band) so interior/offset walls keep distinct tags
   const sorted = [...intervals]
-    .map((x) => ({ startFt: Math.min(x.startFt, x.endFt), endFt: Math.max(x.startFt, x.endFt) }))
+    .map((x) => ({
+      startFt: Math.min(x.startFt, x.endFt),
+      endFt: Math.max(x.startFt, x.endFt),
+      offsetFromGridFt: x.offsetFromGridFt,
+      isInterior: x.isInterior,
+    }))
     .sort((a, b) => a.startFt - b.startFt);
-  const out: Array<{ startFt: number; endFt: number; lengthFt: number }> = [];
+  const out: AnalyzedWallSegment[] = [];
   let cur = { ...sorted[0] };
   for (let i = 1; i < sorted.length; i++) {
     const nx = sorted[i];
-    if (nx.startFt <= cur.endFt + mergeGapFt) {
+    const sameKind =
+      nx.isInterior === cur.isInterior &&
+      Math.abs(nx.offsetFromGridFt - cur.offsetFromGridFt) <= 0.25;
+    if (sameKind && nx.startFt <= cur.endFt + mergeGapFt) {
       cur.endFt = Math.max(cur.endFt, nx.endFt);
+      cur.offsetFromGridFt = Math.max(cur.offsetFromGridFt, nx.offsetFromGridFt);
     } else {
-      out.push({ startFt: cur.startFt, endFt: cur.endFt, lengthFt: cur.endFt - cur.startFt });
+      out.push({
+        startFt: cur.startFt,
+        endFt: cur.endFt,
+        lengthFt: cur.endFt - cur.startFt,
+        offsetFromGridFt: Number(cur.offsetFromGridFt.toFixed(2)),
+        isInterior: cur.isInterior,
+      });
       cur = { ...nx };
     }
   }
-  out.push({ startFt: cur.startFt, endFt: cur.endFt, lengthFt: cur.endFt - cur.startFt });
+  out.push({
+    startFt: cur.startFt,
+    endFt: cur.endFt,
+    lengthFt: cur.endFt - cur.startFt,
+    offsetFromGridFt: Number(cur.offsetFromGridFt.toFixed(2)),
+    isInterior: cur.isInterior,
+  });
   return out.filter((s) => s.lengthFt >= 0.5);
 }
 
@@ -339,25 +384,40 @@ export function analyzeDxfFloorPlan(
   opts: {
     gridLayer: string;
     wallLayer: string;
+    interiorWallLayer?: string;
     unit: DxfUnit;
     matchToleranceFt?: number;
+    offsetLimitFt?: number;
   }
 ): AnalyzedDxfPlan {
   const warnings: string[] = [];
   const scaleToFt = UNIT_TO_FT[opts.unit];
   const tolFt = Math.max(0.1, opts.matchToleranceFt ?? 0.75);
+  const offsetLimitFt = Math.max(tolFt, opts.offsetLimitFt ?? 4.0);
   const clusterTolFt = 0.5;
   const gLayer = opts.gridLayer.toLowerCase();
   const wLayer = opts.wallLayer.toLowerCase();
+  const iLayer = opts.interiorWallLayer?.trim().toLowerCase() ?? '';
 
   const gridLinesRaw = parsed.lines.filter((l) => l.layer.toLowerCase() === gLayer);
-  const wallLinesRaw = parsed.lines.filter((l) => l.layer.toLowerCase() === wLayer);
+  const wallLinesRaw = [
+    ...parsed.lines
+      .filter((l) => l.layer.toLowerCase() === wLayer)
+      .map((l) => ({ ...l, isInterior: false })),
+    ...(iLayer && iLayer !== wLayer
+      ? parsed.lines
+          .filter((l) => l.layer.toLowerCase() === iLayer)
+          .map((l) => ({ ...l, isInterior: true }))
+      : []),
+  ];
 
   if (gridLinesRaw.length === 0) {
     warnings.push(`No grid lines found on layer "${opts.gridLayer}".`);
   }
   if (wallLinesRaw.length === 0) {
-    warnings.push(`No wall lines found on layer "${opts.wallLayer}".`);
+    warnings.push(
+      `No wall lines found on layer "${opts.wallLayer}"${iLayer ? ` or "${opts.interiorWallLayer}"` : ''}.`
+    );
   }
 
   // Classify grid lines as horizontal or vertical (in ft)
@@ -447,7 +507,6 @@ export function analyzeDxfFloorPlan(
       if (perp > maxPerpDist) return;
       const along = axis === 'H' ? t.x : t.y;
       const distToEnd = Math.min(Math.abs(along - minAlong), Math.abs(along - maxAlong));
-      // Must be near an end of the grid line (within 15 ft) or slightly outside
       if (along > minAlong + 6 && along < maxAlong - 6) return;
       const score = perp * 2 + distToEnd;
       if (distToEnd <= 15 && score < bestDist) {
@@ -466,20 +525,23 @@ export function analyzeDxfFloorPlan(
     return String(fallbackIdx + 1);
   };
 
+  type RawWallRef = { startFt: number; endFt: number; offsetFromGridFt: number; isInterior: boolean };
   const hDefs = hClusters.map((c, i) => ({
     label: findGridLabel('H', c.pos, c.minAlong, c.maxAlong, i),
     rawPos: c.pos,
-    wallsRaw: [] as Array<{ startFt: number; endFt: number }>,
+    wallsRaw: [] as RawWallRef[],
   }));
 
   const vDefs = vClusters.map((c, i) => ({
     label: findGridLabel('V', c.pos, c.minAlong, c.maxAlong, i),
     rawPos: c.pos,
-    wallsRaw: [] as Array<{ startFt: number; endFt: number }>,
+    wallsRaw: [] as RawWallRef[],
   }));
 
   const matchedWalls: AnalyzedDxfPlan['matchedWalls'] = [];
   const unmatchedWalls: AnalyzedDxfPlan['unmatchedWalls'] = [];
+  let offsetWallCount = 0;
+  let interiorWallCount = 0;
 
   for (const w of wallLinesRaw) {
     const x1 = w.x1 * scaleToFt;
@@ -501,9 +563,27 @@ export function analyzeDxfFloorPlan(
           best = h;
         }
       }
-      if (bestD <= tolFt) {
-        best.wallsRaw.push({ startFt: Math.min(x1, x2), endFt: Math.max(x1, x2) });
-        matchedWalls.push({ x1Ft: x1, y1Ft: y1, x2Ft: x2, y2Ft: y2, gridLabel: best.label, axis: 'H' });
+      if (bestD <= offsetLimitFt) {
+        const isOffset = bestD > tolFt;
+        if (isOffset) offsetWallCount++;
+        if (w.isInterior) interiorWallCount++;
+        best.wallsRaw.push({
+          startFt: Math.min(x1, x2),
+          endFt: Math.max(x1, x2),
+          offsetFromGridFt: bestD,
+          isInterior: w.isInterior,
+        });
+        matchedWalls.push({
+          x1Ft: x1,
+          y1Ft: y1,
+          x2Ft: x2,
+          y2Ft: y2,
+          gridLabel: best.label,
+          axis: 'H',
+          offsetFromGridFt: Number(bestD.toFixed(2)),
+          isInterior: w.isInterior,
+          isOffset,
+        });
         continue;
       }
     } else if (dx <= dy * 0.08 && vDefs.length > 0) {
@@ -517,18 +597,46 @@ export function analyzeDxfFloorPlan(
           best = v;
         }
       }
-      if (bestD <= tolFt) {
-        best.wallsRaw.push({ startFt: Math.min(y1, y2), endFt: Math.max(y1, y2) });
-        matchedWalls.push({ x1Ft: x1, y1Ft: y1, x2Ft: x2, y2Ft: y2, gridLabel: best.label, axis: 'V' });
+      if (bestD <= offsetLimitFt) {
+        const isOffset = bestD > tolFt;
+        if (isOffset) offsetWallCount++;
+        if (w.isInterior) interiorWallCount++;
+        best.wallsRaw.push({
+          startFt: Math.min(y1, y2),
+          endFt: Math.max(y1, y2),
+          offsetFromGridFt: bestD,
+          isInterior: w.isInterior,
+        });
+        matchedWalls.push({
+          x1Ft: x1,
+          y1Ft: y1,
+          x2Ft: x2,
+          y2Ft: y2,
+          gridLabel: best.label,
+          axis: 'V',
+          offsetFromGridFt: Number(bestD.toFixed(2)),
+          isInterior: w.isInterior,
+          isOffset,
+        });
         continue;
       }
     }
-    unmatchedWalls.push({ x1Ft: x1, y1Ft: y1, x2Ft: x2, y2Ft: y2 });
+    unmatchedWalls.push({ x1Ft: x1, y1Ft: y1, x2Ft: x2, y2Ft: y2, isInterior: w.isInterior });
   }
 
+  if (offsetWallCount > 0) {
+    warnings.push(
+      `${offsetWallCount} wall segment${offsetWallCount === 1 ? '' : 's'} offset ${tolFt}–${offsetLimitFt} ft from nearest grid — pulled onto grid; verify out-of-plane collector/blocking transfer.`
+    );
+  }
+  if (interiorWallCount > 0) {
+    warnings.push(
+      `${interiorWallCount} interior shear wall segment${interiorWallCount === 1 ? '' : 's'} (${opts.interiorWallLayer || 'interior'}) imported — verify diaphragm connection, drag struts, and foundation/thickened slab below.`
+    );
+  }
   if (unmatchedWalls.length > 0) {
     warnings.push(
-      `${unmatchedWalls.length} bearing wall segment${unmatchedWalls.length === 1 ? '' : 's'} did not fall within ${tolFt} ft of a grid line.`
+      `${unmatchedWalls.length} wall segment${unmatchedWalls.length === 1 ? '' : 's'} are more than ${offsetLimitFt} ft from any grid line (not imported).`
     );
   }
 
@@ -602,6 +710,8 @@ export function analyzeDxfFloorPlan(
     verticalGrids,
     matchedWalls,
     unmatchedWalls,
+    offsetWallCount,
+    interiorWallCount,
     warnings,
   };
 }
@@ -681,6 +791,8 @@ export function buildAutoDesignedState(
         lengthFt: Number(w.lengthFt.toFixed(2)),
         heightFt: opts.defaultWallHeightFt,
         tensionAboveLb: tAbove > 0 ? Math.round(tAbove) : 0,
+        offsetFromGridFt: w.offsetFromGridFt > 0.75 ? Number(w.offsetFromGridFt.toFixed(2)) : undefined,
+        isInterior: w.isInterior || undefined,
       }));
 
       let gl: GridLineItem = {
@@ -698,6 +810,7 @@ export function buildAutoDesignedState(
         segWalls,
         tieType: 'Hold Down',
         overturningSource: 'Governing',
+        isInterior: segWalls.length > 0 && segWalls.every((w) => w.isInterior) ? true : undefined,
       };
 
       if (opts.autoSelectSw && segWalls.length > 0) {

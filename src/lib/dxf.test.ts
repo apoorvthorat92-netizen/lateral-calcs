@@ -64,4 +64,59 @@ describe('DXF parser & auto-design (S-Grids / S-Bearingwalls)', () => {
       .flatMap((g) => g.segWalls);
     expect(firstStoryWalls.some((w) => (w.tensionAboveLb ?? 0) > 0)).toBe(true);
   });
+
+  it('imports S-nonbearing interior walls and flags walls offset 0.75-4.0 ft from grids', () => {
+    const dxf = [
+      '0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '2', '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'ENTITIES',
+      // Horizontal grids A (y=20), B (y=0)
+      '0', 'LINE', '8', 'S-Grids', '10', '0', '20', '20', '11', '30', '21', '20',
+      '0', 'TEXT', '8', 'S-Grids', '10', '-2', '20', '20', '40', '1.5', '1', 'A',
+      '0', 'LINE', '8', 'S-Grids', '10', '0', '20', '0', '11', '30', '21', '0',
+      '0', 'TEXT', '8', 'S-Grids', '10', '-2', '20', '0', '40', '1.5', '1', 'B',
+      // Vertical grids 1 (x=0), 2 (x=30)
+      '0', 'LINE', '8', 'S-Grids', '10', '0', '20', '0', '11', '0', '21', '20',
+      '0', 'TEXT', '8', 'S-Grids', '10', '0', '20', '22', '40', '1.5', '1', '1',
+      '0', 'LINE', '8', 'S-Grids', '10', '30', '20', '0', '11', '30', '21', '20',
+      '0', 'TEXT', '8', 'S-Grids', '10', '30', '20', '22', '40', '1.5', '1', '2',
+      // Exterior bearing wall collinear with Grid A
+      '0', 'LINE', '8', 'S-Bearingwalls', '10', '0', '20', '20', '11', '12', '21', '20',
+      // Interior wall on S-nonbearing offset 2.5 ft from Grid B (y=2.5)
+      '0', 'LINE', '8', 'S-nonbearing', '10', '5', '20', '2.5', '11', '17', '21', '2.5',
+      // Wall too far (> 4 ft) from any grid (y=10)
+      '0', 'LINE', '8', 'S-nonbearing', '10', '5', '20', '10', '11', '15', '21', '10',
+      '0', 'ENDSEC', '0', 'EOF',
+    ].join('\n');
+
+    const parsed = parseDxfString(dxf, 'offset-test.dxf');
+    expect(parsed.layers).toContain('S-nonbearing');
+
+    const plan = analyzeDxfFloorPlan(parsed, {
+      gridLayer: 'S-Grids',
+      wallLayer: 'S-Bearingwalls',
+      interiorWallLayer: 'S-nonbearing',
+      unit: 'ft',
+      matchToleranceFt: 0.75,
+      offsetLimitFt: 4.0,
+    });
+
+    expect(plan.matchedWalls.length).toBe(2);
+    expect(plan.interiorWallCount).toBe(1);
+    expect(plan.offsetWallCount).toBe(1);
+    expect(plan.unmatchedWalls.length).toBe(1);
+    expect(plan.warnings.some((w) => w.includes('offset 0.75–4 ft'))).toBe(true);
+    expect(plan.warnings.some((w) => w.includes('interior shear wall'))).toBe(true);
+    expect(plan.warnings.some((w) => w.includes('more than 4 ft'))).toBe(true);
+
+    const auto = buildAutoDesignedState(
+      createDefaultState(),
+      { 'First Story': plan },
+      { defaultWallHeightFt: 9, autoSelectSw: true }
+    );
+    const gridB = auto.nextState.gridLines.find((g) => g.name === 'GRID B');
+    expect(gridB).toBeDefined();
+    expect(gridB!.isInterior).toBe(true);
+    expect(gridB!.segWalls[0].isInterior).toBe(true);
+    expect(gridB!.segWalls[0].offsetFromGridFt).toBeCloseTo(2.5, 2);
+  });
 });
