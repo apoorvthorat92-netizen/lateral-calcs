@@ -259,7 +259,7 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
                       {an.horizontalGrids.length}H × {an.verticalGrids.length}V grids · {an.matchedWalls.length} walls
                     </div>
                     <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.69rem', color: 'var(--ink-muted)' }}>
-                      {an.exteriorWallLf} LF ext · {an.interiorWallLf} LF int
+                      {an.exteriorWallLf} LF ext · {an.interiorWallLf} LF int · {an.detectedOpenings.length} opening{an.detectedOpenings.length === 1 ? '' : 's'}
                     </div>
                   </div>
                 ) : (

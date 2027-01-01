@@ -55,6 +55,19 @@ export interface AnalyzedGridLine {
   totalWallLengthFt: number;
 }
 
+import { ALL_SNOW_OPTIONS, DEFAULT_OPENING_HEIGHT_IN, SPAN_OPTIONS } from './header/constants';
+import type { ScheduleItem, WindExposure } from './header/types';
+
+export interface DetectedOpening {
+  gridLabel: string;
+  axis: 'H' | 'V';
+  startFt: number;
+  endFt: number;
+  widthFt: number;
+  scheduleSpanFt: number;
+  isInterior: boolean;
+}
+
 export interface AnalyzedDxfPlan {
   unit: DxfUnit;
   scaleToFt: number;
@@ -79,6 +92,7 @@ export interface AnalyzedDxfPlan {
   interiorWallCount: number;
   exteriorWallLf: number; // Total LF of all walls on primary/bearing layer (matched + unmatched)
   interiorWallLf: number; // Total LF of all walls on interior/nonbearing layer (matched + unmatched)
+  detectedOpenings: DetectedOpening[];
   warnings: string[];
 }
 
@@ -716,6 +730,31 @@ export function analyzeDxfFloorPlan(
     else exteriorWallLf += len;
   }
 
+  const detectedOpenings: DetectedOpening[] = [];
+  const roundSpanUp = (wFt: number) =>
+    SPAN_OPTIONS.find((s) => s >= wFt - 0.05) ?? SPAN_OPTIONS[SPAN_OPTIONS.length - 1];
+
+  for (const ax of [...horizontalGrids, ...verticalGrids]) {
+    const sorted = [...ax.wallsFt].sort((a, b) => a.startFt - b.startFt);
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const a = sorted[i];
+      const b = sorted[i + 1];
+      if (a.isInterior !== b.isInterior) continue;
+      const gap = b.startFt - a.endFt;
+      if (gap >= 1.5 && gap <= 20.5) {
+        detectedOpenings.push({
+          gridLabel: ax.label,
+          axis: ax.axis,
+          startFt: Number(a.endFt.toFixed(2)),
+          endFt: Number(b.startFt.toFixed(2)),
+          widthFt: Number(gap.toFixed(2)),
+          scheduleSpanFt: roundSpanUp(gap),
+          isInterior: a.isInterior,
+        });
+      }
+    }
+  }
+
   return {
     unit: opts.unit,
     scaleToFt,
@@ -730,6 +769,7 @@ export function analyzeDxfFloorPlan(
     interiorWallCount,
     exteriorWallLf: Number(exteriorWallLf.toFixed(1)),
     interiorWallLf: Number(interiorWallLf.toFixed(1)),
+    detectedOpenings,
     warnings,
   };
 }
@@ -740,6 +780,7 @@ export interface AutoDesignResult {
   passingCount: number;
   failingCount: number;
   deadLoadSummary?: string;
+  detectedHeaders: ScheduleItem[];
 }
 
 /**
@@ -761,7 +802,7 @@ export function buildAutoDesignedState(
   const primaryPlan = levelPlans['First Story'] ?? levelPlans['Second Story'] ?? levelPlans['Third Story'];
 
   if (!primaryPlan) {
-    return { nextState: prevState, importedGridCount: 0, passingCount: 0, failingCount: 0 };
+    return { nextState: prevState, importedGridCount: 0, passingCount: 0, failingCount: 0, detectedHeaders: [] };
   }
 
   const stories: StoryCount = levelPlans['Third Story']
@@ -1013,6 +1054,39 @@ export function buildAutoDesignedState(
     summaryParts.push(`2nd Flr: ${(l2Ext + l1Ext).toFixed(1)} LF ext / ${(l2Int + l1Int).toFixed(1)} LF int`);
   }
 
+  const snapSnow = (psf: number) => {
+    const rounded = Math.max(0, Math.round(psf / 10) * 10);
+    return ALL_SNOW_OPTIONS.includes(rounded) ? rounded : Math.min(150, rounded);
+  };
+  const headerSnow = snapSnow(prevState.seismic.baseSnowPsf);
+  const headerExp: WindExposure = prevState.wind.exposure;
+  const levelsBottomUp: StoryLevel[] = ['First Story', 'Second Story', 'Third Story'];
+  const topLevel = activeLevels[0]; // activeLevels is top-down
+  const detectedHeaders: ScheduleItem[] = [];
+  let hMark = 1;
+  for (const lvl of levelsBottomUp) {
+    const plan = levelPlans[lvl];
+    if (!plan) continue;
+    const isTop = lvl === topLevel;
+    for (const op of plan.detectedOpenings) {
+      detectedHeaders.push({
+        id: createId('hd'),
+        level: lvl,
+        mark: `H${hMark++}`,
+        qty: 1,
+        exposure: headerExp,
+        span_ft: op.scheduleSpanFt,
+        roof_trib_ft: isTop ? 15 : 0,
+        floor_trib_ft: isTop ? 0 : 15,
+        roof_snow: headerSnow,
+        wall_height_ft: h,
+        opening_height_in: DEFAULT_OPENING_HEIGHT_IN,
+        snowType: 'heated',
+        note: `GRID ${op.gridLabel} · ${op.widthFt.toFixed(1)}′ opening (${op.isInterior ? 'S-nonbearing' : 'S-Bearingwalls'})`,
+      });
+    }
+  }
+
   return {
     nextState: {
       ...prevState,
@@ -1038,6 +1112,7 @@ export function buildAutoDesignedState(
     passingCount,
     failingCount,
     deadLoadSummary: summaryParts.length > 0 ? summaryParts.join(' · ') : undefined,
+    detectedHeaders,
   };
 }
 

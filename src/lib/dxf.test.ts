@@ -196,4 +196,28 @@ describe('DXF parser & auto-design (S-Grids / S-Bearingwalls)', () => {
     expect(flrInt?.lengthFt).toBeCloseTo(44, 1); // 2nd + 1st int
     expect(auto.deadLoadSummary).toContain('50 LF ext');
   });
+
+  it('detects wall openings between collinear DXF segments for Header Calcs', () => {
+    const parsed = parseDxfString(generateSampleDxfString(), 'sample.dxf');
+    const plan = analyzeDxfFloorPlan(parsed, {
+      gridLayer: 'S-Grids',
+      wallLayer: 'S-Bearingwalls',
+      unit: 'ft',
+    });
+
+    // Grid A has gap 12 -> 26 (14 ft), Grid C has gap 14 -> 28 (14 ft), Grid 1 has 12 -> 18 (6 ft), Grid 3 has 14 -> 20 (6 ft)
+    expect(plan.detectedOpenings.length).toBe(4);
+    expect(plan.detectedOpenings.some((o) => o.gridLabel === 'A' && o.widthFt === 14 && o.scheduleSpanFt === 14)).toBe(true);
+    expect(plan.detectedOpenings.some((o) => o.gridLabel === '1' && o.widthFt === 6 && o.scheduleSpanFt === 6)).toBe(true);
+
+    const auto = buildAutoDesignedState(
+      createDefaultState(),
+      { 'First Story': plan },
+      { defaultWallHeightFt: 9, autoSelectSw: true }
+    );
+    expect(auto.detectedHeaders.length).toBe(4);
+    expect(auto.detectedHeaders[0].mark).toBe('H1');
+    expect(auto.detectedHeaders[0].level).toBe('First Story');
+    expect(auto.detectedHeaders.some((h) => h.span_ft === 14)).toBe(true);
+  });
 });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Calculator,
   CheckCircle2,
   Compass,
   FileDown,
@@ -25,7 +26,10 @@ import {
 import { CapacitiesView } from './components/CapacitiesView';
 import { DiaphragmView } from './components/DiaphragmView';
 import { ExportView } from './components/ExportView';
+import { CalculatorView } from './components/header/CalculatorView';
+import { ExportView as HeaderExportView } from './components/header/HeaderExportView';
 import { LoadsView } from './components/LoadsView';
+import { ModuleSelectView } from './components/ModuleSelectView';
 import { ProjectSetupView } from './components/ProjectSetupView';
 import { ShearWallsView } from './components/ShearWallsView';
 import {
@@ -39,6 +43,18 @@ import {
   getDesignCriteria,
   type ProjectTemplateKey,
 } from './lib/constants';
+import { DEFAULT_INPUT as HEADER_DEFAULT_INPUT } from './lib/header/constants';
+import {
+  createId as createHeaderId,
+  loadProjectState as loadHeaderState,
+  nextSuggestedMark,
+  saveProjectState as saveHeaderState,
+} from './lib/header/storage';
+import type {
+  ProjectState as HeaderProjectState,
+  ScheduleItem as HeaderScheduleItem,
+  SnowType as HeaderSnowType,
+} from './lib/header/types';
 import {
   deleteRecentProject,
   downloadProjectJson,
@@ -51,7 +67,17 @@ import {
 } from './lib/storage';
 import type { LateralProjectState } from './lib/types';
 
-type TabKey = 'setup' | 'loads' | 'walls' | 'diaphragm' | 'capacities' | 'export';
+type TabKey =
+  | 'setup'
+  | 'select'
+  | 'loads'
+  | 'walls'
+  | 'diaphragm'
+  | 'capacities'
+  | 'export'
+  | 'header-sizing'
+  | 'header-export';
+type ActiveModule = 'lateral' | 'header';
 type StateUpdater = LateralProjectState | ((prev: LateralProjectState) => LateralProjectState);
 
 const MAX_UNDO = 25;
@@ -59,7 +85,11 @@ const THEME_KEY = 'lateral-calcs-theme-v1';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('setup');
+  const [activeModule, setActiveModule] = useState<ActiveModule>('lateral');
   const [state, setStateRaw] = useState<LateralProjectState>(() => loadProjectState());
+  const [headerState, setHeaderState] = useState<HeaderProjectState>(() => loadHeaderState());
+  const [headerSpanFt, setHeaderSpanFt] = useState<number>(HEADER_DEFAULT_INPUT.span_ft);
+  const [headerSnowType, setHeaderSnowType] = useState<HeaderSnowType>('heated');
   const [history, setHistory] = useState<LateralProjectState[]>([]);
   const [lastSavedAt, setLastSavedAt] = useState<string>(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -112,6 +142,73 @@ export function App() {
     saveProjectState(state);
     setLastSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
   }, [state]);
+
+  useEffect(() => {
+    saveHeaderState(headerState);
+  }, [headerState]);
+
+  useEffect(() => {
+    const snappedSnow = Math.min(150, Math.max(0, Math.round(state.seismic.baseSnowPsf / 10) * 10));
+    setHeaderState((prev) => ({
+      ...prev,
+      project: {
+        ...prev.project,
+        projectNumber: state.project.projectNumber,
+        name: state.project.name,
+        address: state.project.address,
+        designer: state.project.designer,
+        defaultExposure: state.wind.exposure,
+        heatedSnow: snappedSnow,
+        unheatedSnow: snappedSnow,
+      },
+    }));
+  }, [
+    state.project.projectNumber,
+    state.project.name,
+    state.project.address,
+    state.project.designer,
+    state.wind.exposure,
+    state.seismic.baseSnowPsf,
+  ]);
+
+  const handleHeadersDetected = useCallback((headers: HeaderScheduleItem[]) => {
+    setHeaderState((prev) => ({ ...prev, items: headers }));
+    setToast({
+      kind: 'ok',
+      text: `Auto-sized ${headers.length} header${headers.length === 1 ? '' : 's'} from DXF openings!`,
+    });
+  }, []);
+
+  const handleAddHeader = useCallback((entry: Omit<HeaderScheduleItem, 'id'>) => {
+    setHeaderState((prev) => ({
+      ...prev,
+      items: [...prev.items, { ...entry, id: createHeaderId() }],
+    }));
+  }, []);
+
+  const handleDuplicateHeader = useCallback((id: string) => {
+    setHeaderState((prev) => {
+      const idx = prev.items.findIndex((i) => i.id === id);
+      if (idx === -1) return prev;
+      const source = prev.items[idx];
+      const dup: HeaderScheduleItem = {
+        ...source,
+        id: createHeaderId(),
+        mark: nextSuggestedMark(prev.items),
+      };
+      const next = [...prev.items];
+      next.splice(idx + 1, 0, dup);
+      return { ...prev, items: next };
+    });
+  }, []);
+
+  const handleDeleteHeader = useCallback((id: string) => {
+    setHeaderState((prev) => ({ ...prev, items: prev.items.filter((i) => i.id !== id) }));
+  }, []);
+
+  const handleClearHeaders = useCallback(() => {
+    setHeaderState((prev) => ({ ...prev, items: [] }));
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -280,8 +377,10 @@ export function App() {
             </svg>
           </div>
           <div>
-            <h1 className="sidebar-title">Lateral Calcs</h1>
-            <div className="sidebar-subtitle">Traditional Wood-Frame</div>
+            <h1 className="sidebar-title">Structural Calcs</h1>
+            <div className="sidebar-subtitle">
+              {activeModule === 'header' ? 'Header Schedule' : 'Lateral · Wood-Frame'}
+            </div>
           </div>
           <button
             type="button"
@@ -306,58 +405,96 @@ export function App() {
               onClick={() => goTab('setup')}
             >
               <FolderCog size={17} />
-              <span>1. Project Setup</span>
+              <span>1. Setup &amp; DXF Plans</span>
             </button>
             <button
               type="button"
-              id="tab-loads"
-              className={`sidebar-btn ${activeTab === 'loads' ? 'active' : ''}`}
-              onClick={() => goTab('loads')}
+              id="tab-select"
+              className={`sidebar-btn ${activeTab === 'select' ? 'active' : ''}`}
+              onClick={() => goTab('select')}
             >
-              <Wind size={17} />
-              <span>2. Wind &amp; Seismic</span>
+              <Calculator size={17} />
+              <span>Switch Module</span>
             </button>
-            <button
-              type="button"
-              id="tab-walls"
-              className={`sidebar-btn ${activeTab === 'walls' ? 'active' : ''}`}
-              onClick={() => goTab('walls')}
-            >
-              <Layers size={17} />
-              <span>3. Shear Walls &amp; HDUE</span>
-              {state.gridLines.length > 0 && (
-                <span className={`sidebar-count ${failingGridCount > 0 ? 'fail' : 'ok'}`}>
-                  {failingGridCount > 0 ? `${failingGridCount} FAIL` : state.gridLines.length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              id="tab-diaphragm"
-              className={`sidebar-btn ${activeTab === 'diaphragm' ? 'active' : ''}`}
-              onClick={() => goTab('diaphragm')}
-            >
-              <Compass size={17} />
-              <span>4. Diaphragm &amp; Chords</span>
-            </button>
-            <button
-              type="button"
-              id="tab-capacities"
-              className={`sidebar-btn ${activeTab === 'capacities' ? 'active' : ''}`}
-              onClick={() => goTab('capacities')}
-            >
-              <Table2 size={17} />
-              <span>5. Shear Capacities</span>
-            </button>
-            <button
-              type="button"
-              id="tab-export"
-              className={`sidebar-btn ${activeTab === 'export' ? 'active' : ''}`}
-              onClick={() => goTab('export')}
-            >
-              <FileDown size={17} />
-              <span>Export Preview</span>
-            </button>
+
+            {activeModule === 'lateral' ? (
+              <>
+                <button
+                  type="button"
+                  id="tab-loads"
+                  className={`sidebar-btn ${activeTab === 'loads' ? 'active' : ''}`}
+                  onClick={() => goTab('loads')}
+                >
+                  <Wind size={17} />
+                  <span>2. Wind &amp; Seismic</span>
+                </button>
+                <button
+                  type="button"
+                  id="tab-walls"
+                  className={`sidebar-btn ${activeTab === 'walls' ? 'active' : ''}`}
+                  onClick={() => goTab('walls')}
+                >
+                  <Layers size={17} />
+                  <span>3. Shear Walls &amp; HDUE</span>
+                  {state.gridLines.length > 0 && (
+                    <span className={`sidebar-count ${failingGridCount > 0 ? 'fail' : 'ok'}`}>
+                      {failingGridCount > 0 ? `${failingGridCount} FAIL` : state.gridLines.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  id="tab-diaphragm"
+                  className={`sidebar-btn ${activeTab === 'diaphragm' ? 'active' : ''}`}
+                  onClick={() => goTab('diaphragm')}
+                >
+                  <Compass size={17} />
+                  <span>4. Diaphragm &amp; Chords</span>
+                </button>
+                <button
+                  type="button"
+                  id="tab-capacities"
+                  className={`sidebar-btn ${activeTab === 'capacities' ? 'active' : ''}`}
+                  onClick={() => goTab('capacities')}
+                >
+                  <Table2 size={17} />
+                  <span>5. Shear Capacities</span>
+                </button>
+                <button
+                  type="button"
+                  id="tab-export"
+                  className={`sidebar-btn ${activeTab === 'export' ? 'active' : ''}`}
+                  onClick={() => goTab('export')}
+                >
+                  <FileDown size={17} />
+                  <span>Export Preview</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  id="tab-header-sizing"
+                  className={`sidebar-btn ${activeTab === 'header-sizing' ? 'active' : ''}`}
+                  onClick={() => goTab('header-sizing')}
+                >
+                  <Calculator size={17} />
+                  <span>2. Header Sizing</span>
+                  {headerState.items.length > 0 && (
+                    <span className="sidebar-count ok">{headerState.items.length}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  id="tab-header-export"
+                  className={`sidebar-btn ${activeTab === 'header-export' ? 'active' : ''}`}
+                  onClick={() => goTab('header-export')}
+                >
+                  <FileDown size={17} />
+                  <span>Header PDF Export</span>
+                </button>
+              </>
+            )}
           </nav>
 
           <div className="sidebar-footer">
@@ -531,9 +668,46 @@ export function App() {
               windPressurePsf={windResult.designPressurePsf}
               sgFactor={caps.sgFactor}
               onChange={setState}
-              onNext={() => setActiveTab('loads')}
+              onHeadersDetected={handleHeadersDetected}
+              onNext={() => setActiveTab('select')}
             />
           )}
+
+          {activeTab === 'select' && (
+            <ModuleSelectView
+              projectLabel={activeProjLabel}
+              gridCount={state.gridLines.length}
+              headerCount={headerState.items.length}
+              onSelectLateral={() => {
+                setActiveModule('lateral');
+                goTab(state.gridLines.length > 0 ? 'walls' : 'loads');
+              }}
+              onSelectHeader={() => {
+                setActiveModule('header');
+                goTab('header-sizing');
+              }}
+              onBackToSetup={() => goTab('setup')}
+            />
+          )}
+
+          {activeTab === 'header-sizing' && (
+            <CalculatorView
+              project={headerState.project}
+              items={headerState.items}
+              spanFt={headerSpanFt}
+              snowType={headerSnowType}
+              suggestedMark={nextSuggestedMark(headerState.items)}
+              onChangeSpan={setHeaderSpanFt}
+              onChangeSnowType={setHeaderSnowType}
+              onEditSetup={() => goTab('setup')}
+              onAddToReport={handleAddHeader}
+              onDuplicateItem={handleDuplicateHeader}
+              onDeleteItem={handleDeleteHeader}
+              onClearAll={handleClearHeaders}
+            />
+          )}
+
+          {activeTab === 'header-export' && <HeaderExportView state={headerState} />}
 
           {activeTab === 'loads' && (
             <LoadsView
@@ -738,19 +912,22 @@ export function App() {
               {(() => {
                 const q = paletteQuery.trim().toLowerCase();
                 const items: Array<{ label: string; sub: string; run: () => void }> = [
-                  { label: '1. Project Setup', sub: 'Tab', run: () => goTab('setup') },
-                  { label: '2. Wind & Seismic', sub: 'Tab', run: () => goTab('loads') },
-                  { label: '3. Shear Walls & HDUE', sub: 'Tab', run: () => goTab('walls') },
-                  { label: '4. Diaphragm & Chords', sub: 'Tab', run: () => goTab('diaphragm') },
-                  { label: '5. Shear Capacities', sub: 'Tab', run: () => goTab('capacities') },
-                  { label: 'Export Preview & Schedules', sub: 'Tab', run: () => goTab('export') },
+                  { label: '1. Setup & DXF Plans', sub: 'Shared', run: () => goTab('setup') },
+                  { label: 'Switch Module (Lateral / Header)', sub: 'Menu', run: () => goTab('select') },
+                  { label: 'Header Calcs — Sizing & Schedule', sub: 'Header', run: () => { setActiveModule('header'); goTab('header-sizing'); } },
+                  { label: 'Header Calcs — PDF Export', sub: 'Header', run: () => { setActiveModule('header'); goTab('header-export'); } },
+                  { label: '2. Wind & Seismic', sub: 'Lateral', run: () => { setActiveModule('lateral'); goTab('loads'); } },
+                  { label: '3. Shear Walls & HDUE', sub: 'Lateral', run: () => { setActiveModule('lateral'); goTab('walls'); } },
+                  { label: '4. Diaphragm & Chords', sub: 'Lateral', run: () => { setActiveModule('lateral'); goTab('diaphragm'); } },
+                  { label: '5. Shear Capacities', sub: 'Lateral', run: () => { setActiveModule('lateral'); goTab('capacities'); } },
+                  { label: 'Export Preview & Schedules', sub: 'Lateral', run: () => { setActiveModule('lateral'); goTab('export'); } },
                   { label: 'New Project', sub: 'Action', run: () => setShowNewModal(true) },
                   { label: 'Recent Projects', sub: 'Action', run: () => { setRecents(loadRecentProjects()); setShowRecentsModal(true); } },
                   { label: theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', sub: 'Theme', run: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) },
                   ...state.gridLines.map((gl) => ({
                     label: gl.name,
                     sub: gl.story,
-                    run: () => goTab('walls'),
+                    run: () => { setActiveModule('lateral'); goTab('walls'); },
                   })),
                 ];
                 const filtered = q

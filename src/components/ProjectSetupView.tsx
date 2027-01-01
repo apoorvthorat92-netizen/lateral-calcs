@@ -32,11 +32,14 @@ import type {
   WindExposure,
 } from '../lib/types';
 
+import type { ScheduleItem } from '../lib/header/types';
+
 interface ProjectSetupViewProps {
   state: LateralProjectState;
   windPressurePsf: number;
   sgFactor: number;
   onChange: (updater: (prev: LateralProjectState) => LateralProjectState) => void;
+  onHeadersDetected?: (headers: ScheduleItem[]) => void;
   onNext: () => void;
 }
 
@@ -45,6 +48,7 @@ export function ProjectSetupView({
   windPressurePsf,
   sgFactor,
   onChange,
+  onHeadersDetected,
   onNext,
 }: ProjectSetupViewProps) {
   const { project, wind, seismic, shearConfig } = state;
@@ -722,7 +726,7 @@ export function ProjectSetupView({
           <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 6 }}>
             <button type="button" className="btn btn-primary" onClick={onNext}>
               <Shield size={15} />
-              Continue to Wind &amp; Seismic Loads →
+              Choose Structural Design (Lateral / Header) →
             </button>
           </div>
         </div>
@@ -734,9 +738,12 @@ export function ProjectSetupView({
           onClose={() => setShowDxfModal(false)}
           onApply={(res) => {
             onChange(() => res.nextState);
+            if (res.detectedHeaders.length > 0 && onHeadersDetected) {
+              onHeadersDetected(res.detectedHeaders);
+            }
             setShowDxfModal(false);
             setDxfSummary(
-              `Imported ${res.importedGridCount} grid line${res.importedGridCount === 1 ? '' : 's'} (${res.passingCount} PASS, ${res.failingCount} review)${res.deadLoadSummary ? ` · Seismic wall DL updated — ${res.deadLoadSummary}` : ''}.`
+              `Imported ${res.importedGridCount} grid line${res.importedGridCount === 1 ? '' : 's'} (${res.passingCount} PASS, ${res.failingCount} review)${res.deadLoadSummary ? ` · Wall DL: ${res.deadLoadSummary}` : ''}${res.detectedHeaders.length > 0 ? ` · ${res.detectedHeaders.length} opening${res.detectedHeaders.length === 1 ? '' : 's'} ready for Header Calcs` : ''}.`
             );
           }}
         />
