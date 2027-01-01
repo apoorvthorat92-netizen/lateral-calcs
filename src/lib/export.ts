@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { DESIGN_CRITERIA } from './constants';
+import { getDesignCriteria } from './constants';
 import {
   calcGridLine,
   calcLrp,
@@ -47,9 +47,14 @@ function drawHeader(doc: jsPDF, state: LateralProjectState, subtitle: string, pa
 
 export function downloadFullLateralPdf(state: LateralProjectState): void {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
-  const windRes = calcWindPressure(state.wind);
-  const seisRes = calcSeismicLoads(state.seismic);
+  const windRes = calcWindPressure(state.wind, state.project.asceEdition);
+  const seisRes = calcSeismicLoads(state.seismic, state.project.asceEdition);
   const caps = calcShearCapacities(state.shearConfig);
+  const designCriteria = getDesignCriteria(
+    state.project.buildingCode,
+    state.project.asceEdition,
+    state.project.sdpwsEdition
+  );
   const totalPages = 1 + Math.max(state.gridLines.length, 0);
 
   // PAGE 1: Summary, Wind, Seismic, Capacities
@@ -146,14 +151,24 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
   doc.text('DESIGN CRITERIA', 14, y);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  DESIGN_CRITERIA.forEach((c, i) => {
+  designCriteria.forEach((c, i) => {
     doc.text(`• ${c}`, 14, y + 4 + i * 3.8);
   });
 
   // FOLLOWING PAGES: 1 page per Grid Line
   state.gridLines.forEach((gl, idx) => {
     doc.addPage();
-    const res = calcGridLine(gl, windRes.designPressurePsf, seisRes, caps, state.seismic.sds, state.seismic.sdc);
+    const res = calcGridLine(
+      gl,
+      windRes.designPressurePsf,
+      seisRes,
+      caps,
+      state.seismic.sds,
+      state.seismic.sdc,
+      state.project.sdpwsEdition,
+      state.project.asceEdition,
+      state.project.buildingCode
+    );
     drawHeader(
       doc,
       state,
@@ -274,14 +289,24 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
 }
 
 export function downloadSummaryCsv(state: LateralProjectState): void {
-  const windRes = calcWindPressure(state.wind);
-  const seisRes = calcSeismicLoads(state.seismic);
+  const windRes = calcWindPressure(state.wind, state.project.asceEdition);
+  const seisRes = calcSeismicLoads(state.seismic, state.project.asceEdition);
   const caps = calcShearCapacities(state.shearConfig);
   const rows: string[][] = [
     ['Grid Line', 'Method', 'Story', 'Fwind (lb)', 'Wind Cap (lb)', 'Wind Check', 'Fseismic (lb)', 'Seismic Cap (lb)', 'Seismic Check', 'Tension T (lb)', 'Hold-Down / Strap'],
   ];
   for (const gl of state.gridLines) {
-    const r = calcGridLine(gl, windRes.designPressurePsf, seisRes, caps);
+    const r = calcGridLine(
+      gl,
+      windRes.designPressurePsf,
+      seisRes,
+      caps,
+      state.seismic.sds,
+      state.seismic.sdc,
+      state.project.sdpwsEdition,
+      state.project.asceEdition,
+      state.project.buildingCode
+    );
     rows.push([
       gl.name,
       gl.method,

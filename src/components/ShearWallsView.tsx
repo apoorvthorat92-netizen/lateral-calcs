@@ -146,7 +146,17 @@ export function ShearWallsView({
   };
 
   const activeResult = activeGl
-    ? calcGridLine(activeGl, windPressurePsf, seismicResult, caps, state.seismic.sds, state.seismic.sdc)
+    ? calcGridLine(
+        activeGl,
+        windPressurePsf,
+        seismicResult,
+        caps,
+        state.seismic.sds,
+        state.seismic.sdc,
+        state.project.sdpwsEdition,
+        state.project.asceEdition,
+        state.project.buildingCode
+      )
     : null;
 
   return (

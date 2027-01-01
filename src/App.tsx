@@ -20,7 +20,7 @@ import {
   calcShearCapacities,
   calcWindPressure,
 } from './lib/calculations';
-import { DESIGN_CRITERIA } from './lib/constants';
+import { getDesignCriteria } from './lib/constants';
 import {
   downloadProjectJson,
   loadProjectState,
@@ -47,9 +47,24 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  const windResult = useMemo(() => calcWindPressure(state.wind), [state.wind]);
-  const seismicResult = useMemo(() => calcSeismicLoads(state.seismic), [state.seismic]);
+  const windResult = useMemo(
+    () => calcWindPressure(state.wind, state.project.asceEdition),
+    [state.wind, state.project.asceEdition]
+  );
+  const seismicResult = useMemo(
+    () => calcSeismicLoads(state.seismic, state.project.asceEdition),
+    [state.seismic, state.project.asceEdition]
+  );
   const caps = useMemo(() => calcShearCapacities(state.shearConfig), [state.shearConfig]);
+  const designCriteria = useMemo(
+    () =>
+      getDesignCriteria(
+        state.project.buildingCode,
+        state.project.asceEdition,
+        state.project.sdpwsEdition
+      ),
+    [state.project.buildingCode, state.project.asceEdition, state.project.sdpwsEdition]
+  );
 
   const handleSaveJson = () => {
     downloadProjectJson(state);
@@ -199,7 +214,7 @@ export function App() {
               Design Criteria
             </div>
             <ul className="criteria-list">
-              {DESIGN_CRITERIA.map((c) => (
+              {designCriteria.map((c) => (
                 <li key={c}>
                   <span className="criteria-dot" aria-hidden="true" />
                   {c}

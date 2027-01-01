@@ -354,7 +354,11 @@ export function LoadsView({ state, windResult, seismicResult, onChange }: LoadsV
             <div className="kpi-card">
               <div className="kpi-label">Seismic Snow Load</div>
               <div className="kpi-value">{fmt(seismicResult.seismicSnowPsf, 1)} psf</div>
-              <div className="kpi-sub">20% of base if &gt; 30 psf (ASCE 7-16 §12.7.2)</div>
+              <div className="kpi-sub">
+                {Math.round(seismicResult.snowFactor * 100)}% of base if &gt;{' '}
+                {seismicResult.snowThresholdPsf} psf ({state.project.asceEdition.replace(/_/g, ' ')}{' '}
+                §12.7.2)
+              </div>
             </div>
           </div>
 

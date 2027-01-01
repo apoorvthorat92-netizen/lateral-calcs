@@ -1,5 +1,5 @@
 import { FileDown, FileSpreadsheet, Printer } from 'lucide-react';
-import { DESIGN_CRITERIA } from '../lib/constants';
+import { BUILDING_CODE_PRESETS, getDesignCriteria } from '../lib/constants';
 import {
   calcGridLine,
   calcLrp,
@@ -22,6 +22,12 @@ const fmt = (n: number, d = 0) =>
 
 export function ExportView({ state, windResult, seismicResult, caps }: ExportViewProps) {
   const pageCount = 1 + state.gridLines.length;
+  const designCriteria = getDesignCriteria(
+    state.project.buildingCode,
+    state.project.asceEdition,
+    state.project.sdpwsEdition
+  );
+  const bldgLabel = BUILDING_CODE_PRESETS[state.project.buildingCode]?.label ?? 'IBC 2021 / IRC 2021';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
@@ -30,8 +36,8 @@ export function ExportView({ state, windResult, seismicResult, caps }: ExportVie
           <div>
             <h2 className="panel-title">Export Report &amp; Schedule</h2>
             <p className="field-hint">
-              Generates a {pageCount}-page engineering PDF (Page 1 summary + 1 calculation sheet
-              per grid line).
+              Generates a {pageCount}-page engineering PDF ({bldgLabel} · Page 1 summary + 1
+              calculation sheet per grid line).
             </p>
           </div>
           <div className="export-toolbar">
@@ -96,7 +102,7 @@ export function ExportView({ state, windResult, seismicResult, caps }: ExportVie
           <div className="sheet-block">
             <h4>Design Criteria</h4>
             <ul>
-              {DESIGN_CRITERIA.map((c) => (
+              {designCriteria.map((c) => (
                 <li key={c}>{c}</li>
               ))}
             </ul>
@@ -122,7 +128,17 @@ export function ExportView({ state, windResult, seismicResult, caps }: ExportVie
             </thead>
             <tbody>
               {state.gridLines.map((gl) => {
-                const r = calcGridLine(gl, windResult.designPressurePsf, seismicResult, caps, state.seismic.sds, state.seismic.sdc);
+                const r = calcGridLine(
+                  gl,
+                  windResult.designPressurePsf,
+                  seismicResult,
+                  caps,
+                  state.seismic.sds,
+                  state.seismic.sdc,
+                  state.project.sdpwsEdition,
+                  state.project.asceEdition,
+                  state.project.buildingCode
+                );
                 return (
                   <tr key={gl.id}>
                     <td><strong>{gl.name}</strong></td>

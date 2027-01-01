@@ -28,12 +28,19 @@ export type OverturningSource = 'Wind' | 'Seismic' | 'Governing';
 export type StudSpacing = '12" O.C.' | '16" O.C.' | '20" O.C.' | '24" O.C.';
 export type FieldNailSpacing = '6" O.C.' | '12" O.C.';
 
+export type BuildingCodeEdition = 'IBC_2024' | 'IBC_2021' | 'IBC_2018' | 'IBC_2015';
+export type AsceEdition = 'ASCE_7_22' | 'ASCE_7_16' | 'ASCE_7_10';
+export type SdpwsEdition = 'SDPWS_2021' | 'SDPWS_2015';
+
 export interface ProjectInfo {
   projectNumber: string;
   name: string;
   address: string;
   designer: string;
   date: string;
+  buildingCode: BuildingCodeEdition;
+  asceEdition: AsceEdition;
+  sdpwsEdition: SdpwsEdition;
 }
 
 export interface WindInputs {

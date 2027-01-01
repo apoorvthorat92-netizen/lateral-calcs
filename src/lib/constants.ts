@@ -305,13 +305,108 @@ export const LRP_TABLE = {
   ultW2H2: 3630,
 } as const;
 
-export const DESIGN_CRITERIA: readonly string[] = [
-  'Wind per ASCE 7-16 Ch. 27/28 MWFRS (ASD 0.6W; min 9.6 psf walls / 4.8 psf roof ASD, or 16/8 psf conservative)',
-  'Seismic per ASCE 7-16 §12.7.2 & §2.4.1 (20% snow if Pf > 30 psf; ASD 0.7E, ρ = 1.3)',
-  'Shear walls per AWC SDPWS 2021 Table 4.3A & §4.3 (AR = 1.25 − 0.125h/b for 2 < h/b ≤ 3.5; max 2:1 unblocked)',
-  'Overturning per SDPWS Eq. 4.3-7 (SEG) / Eq. 4.3-8 (PERF: Vh / CoΣLi) with 0.6D wind / (0.6−0.14Sds)D seismic',
-  'SDC D–F: verify GWB exclusion (IBC §2306.3) and 3× framing + 3″×3″×0.229″ plate washers if v > 350 plf ASD',
-] as const;
+export const BUILDING_CODE_PRESETS: Record<
+  import('./types').BuildingCodeEdition,
+  {
+    label: string;
+    shortLabel: string;
+    asce: import('./types').AsceEdition;
+    sdpws: import('./types').SdpwsEdition;
+  }
+> = {
+  IBC_2024: {
+    label: 'IBC 2024 / IRC 2024',
+    shortLabel: 'IBC/IRC 2024',
+    asce: 'ASCE_7_22',
+    sdpws: 'SDPWS_2021',
+  },
+  IBC_2021: {
+    label: 'IBC 2021 / IRC 2021',
+    shortLabel: 'IBC/IRC 2021',
+    asce: 'ASCE_7_16',
+    sdpws: 'SDPWS_2021',
+  },
+  IBC_2018: {
+    label: 'IBC 2018 / IRC 2018',
+    shortLabel: 'IBC/IRC 2018',
+    asce: 'ASCE_7_16',
+    sdpws: 'SDPWS_2015',
+  },
+  IBC_2015: {
+    label: 'IBC 2015 / IRC 2015',
+    shortLabel: 'IBC/IRC 2015',
+    asce: 'ASCE_7_10',
+    sdpws: 'SDPWS_2015',
+  },
+};
+
+export const ASCE_LABELS: Record<
+  import('./types').AsceEdition,
+  {
+    label: string;
+    usesKe: boolean;
+    snowThresholdPsf: number;
+    snowFactor: number;
+    windMinSection: string;
+    asdEqWind: string;
+    asdEqSeis: string;
+  }
+> = {
+  ASCE_7_22: {
+    label: 'ASCE 7-22',
+    usesKe: true,
+    snowThresholdPsf: 45,
+    snowFactor: 0.15,
+    windMinSection: '§27.1.5 / §28.4.4',
+    asdEqWind: 'Eq. 2.4-7 (0.6D)',
+    asdEqSeis: 'Eq. 2.4-10 ((0.6−0.14Sds)D)',
+  },
+  ASCE_7_16: {
+    label: 'ASCE 7-16',
+    usesKe: true,
+    snowThresholdPsf: 30,
+    snowFactor: 0.2,
+    windMinSection: '§27.1.5 / §28.4.4',
+    asdEqWind: 'Eq. 2.4-7 (0.6D)',
+    asdEqSeis: 'Eq. 2.4-10 ((0.6−0.14Sds)D)',
+  },
+  ASCE_7_10: {
+    label: 'ASCE 7-10',
+    usesKe: false,
+    snowThresholdPsf: 30,
+    snowFactor: 0.2,
+    windMinSection: '§27.4.7 / §28.4.4',
+    asdEqWind: 'Eq. 2.4-7 (0.6D)',
+    asdEqSeis: 'Eq. 2.4-8 ((0.6−0.14Sds)D)',
+  },
+};
+
+export const SDPWS_LABELS: Record<
+  import('./types').SdpwsEdition,
+  { label: string; arSection: string }
+> = {
+  SDPWS_2021: { label: 'AWC SDPWS 2021', arSection: '§4.3.3.2' },
+  SDPWS_2015: { label: 'AWC SDPWS 2015', arSection: '§4.3.4.2' },
+};
+
+export function getDesignCriteria(
+  buildingCode: import('./types').BuildingCodeEdition = 'IBC_2021',
+  asceEdition: import('./types').AsceEdition = 'ASCE_7_16',
+  sdpwsEdition: import('./types').SdpwsEdition = 'SDPWS_2021'
+): string[] {
+  const b = BUILDING_CODE_PRESETS[buildingCode] ?? BUILDING_CODE_PRESETS.IBC_2021;
+  const a = ASCE_LABELS[asceEdition] ?? ASCE_LABELS.ASCE_7_16;
+  const s = SDPWS_LABELS[sdpwsEdition] ?? SDPWS_LABELS.SDPWS_2021;
+  return [
+    `Governing Code: ${b.shortLabel} · ${a.label} · ${s.label}`,
+    `Wind: ${a.label} MWFRS (ASD 0.6W; Ke ${a.usesKe ? 'included' : 'omitted (1.00)'}; min 9.6/4.8 psf ASD or 16/8 psf)`,
+    `Seismic: ${a.label} §12.7.2 (${Math.round(a.snowFactor * 100)}% snow if Pf > ${a.snowThresholdPsf} psf; ASD 0.7E, ρ = 1.3)`,
+    `Shear Walls: ${s.label} Table 4.3A & ${s.arSection} (AR = 1.25 − 0.125h/b for 2 < h/b ≤ 3.5; max 2:1 unblocked)`,
+    `Overturning: ${s.label} Eq. 4.3-7 (SEG) / Eq. 4.3-8 (PERF: Vh / CoΣLi) · ${a.asdEqWind} / ${a.asdEqSeis}`,
+  ];
+}
+
+export const DESIGN_CRITERIA: readonly string[] = getDesignCriteria('IBC_2021', 'ASCE_7_16', 'SDPWS_2021');
 
 export function createDefaultState(): LateralProjectState {
   const today = new Date().toISOString().slice(0, 10);
@@ -322,6 +417,9 @@ export function createDefaultState(): LateralProjectState {
       address: '',
       designer: '',
       date: today,
+      buildingCode: 'IBC_2021',
+      asceEdition: 'ASCE_7_16',
+      sdpwsEdition: 'SDPWS_2021',
     },
     wind: {
       windSpeedMph: 115,

@@ -114,8 +114,21 @@ describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
 
   it('matches ASCE 7-16 §12.7.2 seismic snow load rule (>30 psf => 20%)', () => {
     const s = createDefaultState().seismic;
-    expect(calcSeismicLoads({ ...s, baseSnowPsf: 30 }).seismicSnowPsf).toBe(0);
-    expect(calcSeismicLoads({ ...s, baseSnowPsf: 40 }).seismicSnowPsf).toBe(8);
+    expect(calcSeismicLoads({ ...s, baseSnowPsf: 30 }, 'ASCE_7_16').seismicSnowPsf).toBe(0);
+    expect(calcSeismicLoads({ ...s, baseSnowPsf: 40 }, 'ASCE_7_16').seismicSnowPsf).toBe(8);
+  });
+
+  it('matches ASCE 7-22 §12.7.2 seismic snow load rule (>45 psf => 15%)', () => {
+    const s = createDefaultState().seismic;
+    expect(calcSeismicLoads({ ...s, baseSnowPsf: 40 }, 'ASCE_7_22').seismicSnowPsf).toBe(0);
+    expect(calcSeismicLoads({ ...s, baseSnowPsf: 60 }, 'ASCE_7_22').seismicSnowPsf).toBeCloseTo(9, 4);
+  });
+
+  it('omits Ke (Ke = 1.0) under ASCE 7-10 and applies Ke under ASCE 7-16 / 7-22', () => {
+    const w = { ...createDefaultState().wind, groundElevationFt: 5000 };
+    expect(calcWindPressure(w, 'ASCE_7_10').ke).toBe(1.0);
+    expect(calcWindPressure(w, 'ASCE_7_16').ke).toBeLessThan(0.85);
+    expect(calcWindPressure(w, 'ASCE_7_22').ke).toBeLessThan(0.85);
   });
 
   it('matches LRP hidden sheet cached values (24"x10\' both sides = 4000 lb)', () => {
