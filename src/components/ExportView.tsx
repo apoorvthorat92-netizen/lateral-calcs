@@ -122,7 +122,7 @@ export function ExportView({ state, windResult, seismicResult, caps }: ExportVie
             </thead>
             <tbody>
               {state.gridLines.map((gl) => {
-                const r = calcGridLine(gl, windResult.designPressurePsf, seismicResult, caps);
+                const r = calcGridLine(gl, windResult.designPressurePsf, seismicResult, caps, state.seismic.sds, state.seismic.sdc);
                 return (
                   <tr key={gl.id}>
                     <td><strong>{gl.name}</strong></td>

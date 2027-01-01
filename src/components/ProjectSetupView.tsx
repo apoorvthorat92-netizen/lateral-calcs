@@ -395,7 +395,7 @@ export function ProjectSetupView({
                   }
                 />
                 <span className="field-hint">
-                  Seismic snow = {seismic.baseSnowPsf > 30 ? (seismic.baseSnowPsf * 0.25).toFixed(1) : '0'} psf (25% if &gt; 30 psf)
+                  Seismic snow = {seismic.baseSnowPsf > 30 ? (seismic.baseSnowPsf * 0.2).toFixed(1) : '0'} psf (20% if &gt; 30 psf, ASCE 7-16 §12.7.2)
                 </span>
               </div>
               <div className="field-group" style={{ gridColumn: 'span 2' }}>

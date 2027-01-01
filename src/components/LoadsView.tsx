@@ -235,6 +235,26 @@ export function LoadsView({ state, windResult, seismicResult, onChange }: LoadsV
               />
             </div>
             <div className="field-group">
+              <label htmlFor="mwfrs-min-mode" className="field-label">Min Pressure Basis</label>
+              <select
+                id="mwfrs-min-mode"
+                className="select-input"
+                value={wind.windMinMode ?? 'code_asd'}
+                onChange={(e) =>
+                  onChange((p) => ({
+                    ...p,
+                    wind: {
+                      ...p.wind,
+                      windMinMode: e.target.value as 'code_asd' | 'conservative_16',
+                    },
+                  }))
+                }
+              >
+                <option value="code_asd">ASCE 7-16 ASD (9.6 / 4.8 psf)</option>
+                <option value="conservative_16">Conservative (16 / 8 psf)</option>
+              </select>
+            </div>
+            <div className="field-group">
               <label htmlFor="mwfrs-g" className="field-label">Gust G / Kd</label>
               <div style={{ display: 'flex', gap: 6 }}>
                 <input
@@ -334,7 +354,7 @@ export function LoadsView({ state, windResult, seismicResult, onChange }: LoadsV
             <div className="kpi-card">
               <div className="kpi-label">Seismic Snow Load</div>
               <div className="kpi-value">{fmt(seismicResult.seismicSnowPsf, 1)} psf</div>
-              <div className="kpi-sub">25% of base if &gt; 30 psf</div>
+              <div className="kpi-sub">20% of base if &gt; 30 psf (ASCE 7-16 §12.7.2)</div>
             </div>
           </div>
 

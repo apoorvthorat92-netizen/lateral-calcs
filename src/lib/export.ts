@@ -153,7 +153,7 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
   // FOLLOWING PAGES: 1 page per Grid Line
   state.gridLines.forEach((gl, idx) => {
     doc.addPage();
-    const res = calcGridLine(gl, windRes.designPressurePsf, seisRes, caps);
+    const res = calcGridLine(gl, windRes.designPressurePsf, seisRes, caps, state.seismic.sds, state.seismic.sdc);
     drawHeader(
       doc,
       state,
@@ -232,7 +232,11 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
     gy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 9;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
-    doc.text(`OVERTURNING & ${gl.tieType.toUpperCase()} CHECK (Shear Source: ${gl.overturningSource})`, 14, gy);
+    doc.text(
+      `OVERTURNING & ${gl.tieType.toUpperCase()} CHECK (${res.holdDown.equationRef} | ${res.holdDown.deadLoadFactor.toFixed(2)}D)`,
+      14,
+      gy
+    );
     gy += 3;
     autoTable(doc, {
       startY: gy,
@@ -241,12 +245,28 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
       styles: { fontSize: 8.5, cellPadding: 2.3 },
       body: [
         ['Shear Force, V', `${fmt(res.holdDown.shearForceVLb, 0)} lb`, 'Wall Height, h', `${fmt(res.holdDown.wallHeightFt, 1)} ft`],
-        ['Dead Load, W (15×5×ΣL)', `${fmt(res.holdDown.deadLoadWLb, 0)} lb`, 'Ref Length, L', `${fmt(res.holdDown.wallLengthRefFt, 1)} ft`],
-        ['Overturning Mo = h·V', `${fmt(res.holdDown.overturningMomentMo, 0)} lb-ft`, 'Resisting Md = W·L/2', `${fmt(res.holdDown.resistingMomentMd, 0)} lb-ft`],
-        ['Required Mr = Mo − Md', `${fmt(res.holdDown.requiredMomentMr, 0)} lb-ft`, 'Tension T = Mr / L', `${fmt(res.holdDown.tensionForceTLb, 0)} lb`],
+        ['Unfactored DL, W', `${fmt(res.holdDown.deadLoadWLb, 0)} lb`, 'Ref Length, L', `${fmt(res.holdDown.wallLengthRefFt, 1)} ft`],
+        ['Overturning Mo = h·V', `${fmt(res.holdDown.overturningMomentMo, 0)} lb-ft`, `Resisting Md (${res.holdDown.deadLoadFactor.toFixed(2)}D)`, `${fmt(res.holdDown.resistingMomentMd, 0)} lb-ft`],
+        ['Required Mr = Mo − Md', `${fmt(res.holdDown.requiredMomentMr, 0)} lb-ft`, 'Tension T', `${fmt(res.holdDown.tensionForceTLb, 0)} lb`],
         ['Recommendation', { content: res.holdDown.callout, colSpan: 3 }],
       ],
     });
+    if (res.codeWarnings.length > 0) {
+      const wy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(146, 64, 14);
+      doc.text('SDPWS 2021 / IBC §2306.3 CODE CHECKS & DETAILING NOTES', 14, wy);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      let cy = wy + 4;
+      res.codeWarnings.forEach((w) => {
+        const lines = doc.splitTextToSize(`• ${w}`, 185);
+        doc.text(lines, 14, cy);
+        cy += lines.length * 3.8;
+      });
+      doc.setTextColor(15, 23, 42);
+    }
   });
 
   const slug = safeSlug(state.project.projectNumber || state.project.name);

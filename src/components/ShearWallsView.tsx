@@ -146,7 +146,7 @@ export function ShearWallsView({
   };
 
   const activeResult = activeGl
-    ? calcGridLine(activeGl, windPressurePsf, seismicResult, caps)
+    ? calcGridLine(activeGl, windPressurePsf, seismicResult, caps, state.seismic.sds, state.seismic.sdc)
     : null;
 
   return (
@@ -840,7 +840,38 @@ export function ShearWallsView({
                 }`}
               >
                 {activeResult.holdDown.callout}
+                <div style={{ fontSize: '0.76rem', fontWeight: 500, marginTop: 4, opacity: 0.85 }}>
+                  {activeResult.holdDown.equationRef} · Resisting DL factor ={' '}
+                  {activeResult.holdDown.deadLoadFactor.toFixed(2)}D (ASCE 7-16 §2.4.1)
+                </div>
               </div>
+
+              {activeResult.codeWarnings.length > 0 && (
+                <div
+                  className="kpi-card warn"
+                  style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+                  role="alert"
+                >
+                  <div className="kpi-label" style={{ color: 'var(--warn)' }}>
+                    SDPWS 2021 / IBC §2306.3 Code Checks &amp; Detailing Notes
+                  </div>
+                  <ul
+                    style={{
+                      margin: 0,
+                      paddingLeft: 18,
+                      fontSize: '0.8rem',
+                      color: 'var(--warn)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    {activeResult.codeWarnings.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
         </section>

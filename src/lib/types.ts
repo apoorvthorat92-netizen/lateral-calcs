@@ -51,6 +51,7 @@ export interface WindInputs {
   roofPitchX12: number;
   gustFactorG: number;
   kd: number;
+  windMinMode?: 'code_asd' | 'conservative_16';
 }
 
 export interface DeadLoadRow {

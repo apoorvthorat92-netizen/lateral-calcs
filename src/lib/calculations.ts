@@ -110,7 +110,9 @@ export function calcWindPressure(w: WindInputs): WindResult {
   const ultimatePressurePsf = Math.max(netPosCasePsf, netNegCasePsf);
 
   const asdRawPsf = ultimatePressurePsf * 0.6;
-  const minAllowedPsf = ZONE_INFO[w.zone].minPsf;
+  const rawZoneMin = ZONE_INFO[w.zone].minPsf; // 16 psf wall / 8 psf roof strength-level
+  const minAllowedPsf =
+    (w.windMinMode ?? 'code_asd') === 'code_asd' ? rawZoneMin * 0.6 : rawZoneMin;
   const designPressurePsf = Math.max(asdRawPsf, minAllowedPsf);
 
   return {
@@ -185,7 +187,8 @@ function evalDeadLoadRows(rows: DeadLoadRow[], seismicSnowPsf: number): Computed
 
 export function calcSeismicLoads(s: SeismicInputs): SeismicResult {
   const heightFactorF = STORY_HEIGHT_FACTOR[s.stories];
-  const seismicSnowPsf = s.baseSnowPsf > 30 ? s.baseSnowPsf * 0.25 : 0;
+  // ASCE 7-16 §12.7.2 Exception 4: 20% of uniform design snow load when Pf > 30 psf
+  const seismicSnowPsf = s.baseSnowPsf > 30 ? s.baseSnowPsf * 0.2 : 0;
   const responseModR = SHEAR_WALL_SYSTEM_R[s.shearWallType] || 6.5;
   const csFactor = (heightFactorF * s.sds * s.asdFactor * s.redundancyRho) / responseModR;
 
@@ -369,6 +372,8 @@ export interface ComputedSegWall extends SegWallRow {
 }
 
 export interface HoldDownResult {
+  equationRef: string;
+  deadLoadFactor: number;
   wallLengthRefFt: number;
   wallHeightFt: number;
   sumFullHeightFt: number;
@@ -404,13 +409,16 @@ export interface GridLineResult {
   perfWalls: ComputedPerfWall[];
   segWalls: ComputedSegWall[];
   holdDown: HoldDownResult;
+  codeWarnings: string[];
 }
 
 export function calcGridLine(
   gl: GridLineItem,
   windPressurePsf: number,
   seismicResult: SeismicResult,
-  caps: ShearCapacityTableResult
+  caps: ShearCapacityTableResult,
+  sds = 0.364,
+  sdc: 'D' | 'D1' = 'D1'
 ): GridLineResult {
   const windAreaSqFt =
     Math.max(0, gl.windHeight1Ft) * Math.max(0, gl.windWidth1Ft) +
@@ -526,19 +534,51 @@ export function calcGridLine(
         ? seismicForceLb
         : Math.max(windForceLb, seismicForceLb);
 
+  // ASCE 7-16 §2.4.1 ASD resisting dead load factor:
+  //   Wind (Eq. 7): 0.6D + 0.6W
+  //   Seismic (Eq. 10): (0.6 - 0.14*Sds)D + 0.7*rho*Qe
+  const windDlFactor = 0.6;
+  const seisDlFactor = Math.max(0, 0.6 - 0.14 * sds);
+  const deadLoadFactor =
+    gl.overturningSource === 'Wind'
+      ? windDlFactor
+      : gl.overturningSource === 'Seismic'
+        ? seisDlFactor
+        : windForceLb >= seismicForceLb
+          ? windDlFactor
+          : seisDlFactor;
+
   const overturningMomentMo = wallHeightFt * shearForceVLb;
-  const resistingMomentMd = (deadLoadWLb * wallLengthRefFt) / 2;
-  const requiredMomentMr = overturningMomentMo - resistingMomentMd;
-  const notRequired = requiredMomentMr < 0;
-  const tensionForceTLb =
-    !notRequired && wallLengthRefFt > 0 ? requiredMomentMr / wallLengthRefFt : 0;
+  let resistingMomentMd: number;
+  let requiredMomentMr: number;
+  let tensionForceTLb: number;
+  let equationRef: string;
+
+  if (gl.method === 'PERF') {
+    // SDPWS 2021 §4.3.6.4.2 Eq. 4.3-8: T = V*h / (Co * sum(Li))
+    equationRef = 'SDPWS 2021 Eq. 4.3-8 (T = Vh / CoΣLi)';
+    const effectiveDenom = (coFactor ?? 0) * sumFullHeightFt;
+    const grossTensionLb = effectiveDenom > 0 ? overturningMomentMo / effectiveDenom : 0;
+    const resistingCreditLb = (deadLoadFactor * deadLoadWLb) / 2;
+    tensionForceTLb = Math.max(0, grossTensionLb - resistingCreditLb);
+    resistingMomentMd = resistingCreditLb * wallLengthRefFt;
+    requiredMomentMr = overturningMomentMo - resistingMomentMd;
+  } else {
+    // SDPWS 2021 §4.3.6.1.2 Eq. 4.3-7: T = (V*h - gamma_D * M_D) / b
+    equationRef = 'SDPWS 2021 Eq. 4.3-7 (T = Mr / b)';
+    resistingMomentMd = (deadLoadFactor * deadLoadWLb * wallLengthRefFt) / 2;
+    requiredMomentMr = overturningMomentMo - resistingMomentMd;
+    tensionForceTLb = requiredMomentMr > 0 && wallLengthRefFt > 0 ? requiredMomentMr / wallLengthRefFt : 0;
+  }
+
+  const notRequired = tensionForceTLb <= 0;
 
   let selectedModel: string | null = null;
   let selectedCapacityLb: number | null = null;
   let callout = '';
 
   if (notRequired) {
-    callout = 'Hold downs not required. Dead load resists overturning forces.';
+    callout = 'Hold downs not required. Factored dead load resists overturning forces.';
   } else if (gl.tieType === 'Hold Down') {
     const match = HOLD_DOWN_OPTIONS.find((h) => tensionForceTLb < h.capacityLb);
     if (match) {
@@ -559,6 +599,54 @@ export function calcGridLine(
     }
   }
 
+  // Automated SDPWS 2021 & IBC 2021 Code Compliance Warnings
+  const codeWarnings: string[] = [];
+  const isHighSdc = sdc === 'D' || sdc === 'D1';
+  const allRows = gl.method === 'PERF' ? perfWalls : segWalls;
+  const usesGwb = allRows.some((w) => w.swCode === 'SW2' || w.swCode === 'SW3' || w.swCode === 'SW4');
+  const usesUnblocked = allRows.some((w) => w.swCode === 'SW0');
+  const highSeisShear = allRows.some((w) => w.baseSeismicPlf > 350);
+
+  if (isHighSdc && usesGwb) {
+    codeWarnings.push(
+      'IBC §2306.3 / SDPWS §4.3.3.3: In SDC D–F, gypsum wallboard (SW2–SW4) generally cannot be combined with wood structural panels for seismic resistance — verify or exclude GWB side.'
+    );
+  }
+  if (isHighSdc && highSeisShear) {
+    codeWarnings.push(
+      'SDPWS §4.3.6.4.3 & §4.3.7.1: Seismic ASD unit shear > 350 plf in SDC D–F requires 3× nominal framing (or double 2×) at adjoining panel edges, staggered edge nailing, and 0.229″ × 3″ × 3″ steel plate washers on anchor bolts.'
+    );
+  }
+  if (usesUnblocked) {
+    const maxUnblockedH =
+      gl.method === 'PERF'
+        ? Math.max(0, ...perfWalls.filter((w) => w.swCode === 'SW0').map((w) => w.wallHeightFt))
+        : Math.max(0, ...segWalls.filter((w) => w.swCode === 'SW0').map((w) => w.heightFt));
+    if (maxUnblockedH > 16) {
+      codeWarnings.push(
+        `SDPWS §4.3.3.2: Unblocked shear wall (SW0) height (${maxUnblockedH} ft) exceeds the 16 ft maximum limit.`
+      );
+    }
+    const badAr = allRows.some((w) => w.swCode === 'SW0' && w.aspectRatio !== null && w.aspectRatio > 2);
+    if (badAr) {
+      codeWarnings.push(
+        'SDPWS Table 4.3.4: Unblocked shear wall (SW0) aspect ratio h/b exceeds 2:1 (capacity reduced to 0).'
+      );
+    }
+  }
+  if (gl.method === 'PERF') {
+    if (perfWalls.some((w) => w.wallHeightFt > 20)) {
+      codeWarnings.push('SDPWS §4.3.5.3: Perforated shear wall height exceeds the 20 ft maximum limit.');
+    }
+    if (perfWalls.some((w) => w.aspectRatio !== null && w.aspectRatio > 3.5)) {
+      codeWarnings.push('SDPWS Table 4.3.4: Blocked shear wall aspect ratio h/b exceeds 3.5:1 (capacity reduced to 0).');
+    }
+  } else {
+    if (segWalls.some((w) => w.aspectRatio !== null && w.aspectRatio > 3.5)) {
+      codeWarnings.push('SDPWS Table 4.3.4: Blocked shear wall aspect ratio h/b exceeds 3.5:1 (capacity reduced to 0).');
+    }
+  }
+
   return {
     windAreaSqFt,
     windPressurePsf,
@@ -576,6 +664,8 @@ export function calcGridLine(
     perfWalls,
     segWalls,
     holdDown: {
+      equationRef,
+      deadLoadFactor,
       wallLengthRefFt,
       wallHeightFt,
       sumFullHeightFt,
@@ -591,6 +681,7 @@ export function calcGridLine(
       selectedCapacityLb,
       callout,
     },
+    codeWarnings,
   };
 }
 

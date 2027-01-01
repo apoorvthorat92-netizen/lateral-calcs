@@ -34,21 +34,34 @@ describe('Excel parity: Wind Pressure', () => {
     expect(res.minimumGoverned).toBe(false);
   });
 
-  it('enforces minimum 16 psf for wall zone A/C', () => {
+  it('enforces minimum 9.6 psf ASD (0.6*16) for wall zone A/C in code_asd mode', () => {
+    const res = calcWindPressure({
+      ...createDefaultState().wind,
+      windSpeedMph: 80,
+      zone: 'A',
+      windMinMode: 'code_asd',
+    });
+    expect(res.designPressurePsf).toBeCloseTo(9.6, 3);
+    expect(res.minimumGoverned).toBe(true);
+  });
+
+  it('enforces minimum 16 psf for wall zone A/C in conservative_16 mode', () => {
     const res = calcWindPressure({
       ...createDefaultState().wind,
       windSpeedMph: 90,
       zone: 'A',
+      windMinMode: 'conservative_16',
     });
     expect(res.designPressurePsf).toBe(16);
     expect(res.minimumGoverned).toBe(true);
   });
 
-  it('enforces minimum 8 psf for roof zone B/D', () => {
+  it('enforces minimum 8 psf for roof zone B/D in conservative_16 mode', () => {
     const res = calcWindPressure({
       ...createDefaultState().wind,
       windSpeedMph: 70,
       zone: 'B',
+      windMinMode: 'conservative_16',
     });
     expect(res.designPressurePsf).toBe(8);
     expect(res.minimumGoverned).toBe(true);
@@ -69,7 +82,7 @@ describe('Excel parity: Shear Capacities (Hem-Fir G=0.43)', () => {
     expect(caps.unblockedAdjFactor).toBeCloseTo(0.6, 5);
   });
 
-  it('matches SW0..SW5 ASD capacities from Excel', () => {
+  it('matches SW0..SW5 ASD capacities from SDPWS Table 4.3A / Excel', () => {
     expect(caps.byCode.SW0.windAsdPlf).toBeCloseTo(199.485, 3);
     expect(caps.byCode.SW0.seismicAsdPlf).toBeCloseTo(142.489, 2);
     expect(caps.byCode.SW1.windAsdPlf).toBeCloseTo(332.475, 3);
@@ -85,7 +98,7 @@ describe('Excel parity: Shear Capacities (Hem-Fir G=0.43)', () => {
   });
 });
 
-describe('Excel parity: Aspect ratio, Co, Seismic, and LRP', () => {
+describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
   it('calculates aspect ratio factor correctly', () => {
     expect(calcAspectRatioFactor('SW1', 2.0)).toBe(1);
     expect(calcAspectRatioFactor('SW1', 3.0)).toBeCloseTo(0.875, 4);
@@ -99,10 +112,10 @@ describe('Excel parity: Aspect ratio, Co, Seismic, and LRP', () => {
     expect(calcPerforatedCo(0.5, 0.6)).toBeCloseTo(0.67, 2);
   });
 
-  it('matches Seismic snow load rule (>30 psf => 25%)', () => {
+  it('matches ASCE 7-16 §12.7.2 seismic snow load rule (>30 psf => 20%)', () => {
     const s = createDefaultState().seismic;
     expect(calcSeismicLoads({ ...s, baseSnowPsf: 30 }).seismicSnowPsf).toBe(0);
-    expect(calcSeismicLoads({ ...s, baseSnowPsf: 40 }).seismicSnowPsf).toBe(10);
+    expect(calcSeismicLoads({ ...s, baseSnowPsf: 40 }).seismicSnowPsf).toBe(8);
   });
 
   it('matches LRP hidden sheet cached values (24"x10\' both sides = 4000 lb)', () => {

@@ -123,53 +123,53 @@ export const SHEAR_WALL_SPECS: readonly ShearWallSpec[] = [
   {
     code: 'SW0',
     blocked: false,
-    description: 'Unblocked 7/16" sheathing one side, 8d 6/12 (edge/field)',
+    description: 'Unblocked 7/16" Structural I WSP one side, 8d common 6/12 (edge/field), max H=16 ft, h/b≤2:1',
     side1Nominal: 715,
     side2Nominal: 0,
-    sheathingLabel: '7/16"',
+    sheathingLabel: '7/16" Str I',
   },
   {
     code: 'SW1',
     blocked: true,
-    description: '7/16" sheathing one side, 8d 6/12 (edge/field)',
+    description: 'Blocked 7/16" Structural I WSP one side, 8d common 6/12 (edge/field)',
     side1Nominal: 715,
     side2Nominal: 0,
-    sheathingLabel: '7/16"',
+    sheathingLabel: '7/16" Str I',
   },
   {
     code: 'SW2',
     blocked: true,
     description:
-      '7/16" sheathing one side, 8d 6/12; 1/2" gypsum other side No.6 Type S/W screws 1-1/4" long 4/12',
+      'Blocked 7/16" Str I WSP 8d 6/12 + 1/2" GWB other side No.6 screws 4/12 (verify GWB in SDC D–F)',
     side1Nominal: 715,
     side2Nominal: 310,
-    sheathingLabel: '7/16"',
+    sheathingLabel: '7/16" + GWB',
   },
   {
     code: 'SW3',
     blocked: true,
     description:
-      '7/16" sheathing one side, 8d 4/12; 1/2" gypsum other side No.6 Type S/W screws 1-1/4" long 4/12',
+      'Blocked 7/16" Str I WSP 8d 4/12 + 1/2" GWB other side No.6 screws 4/12 (verify GWB in SDC D–F)',
     side1Nominal: 1105,
     side2Nominal: 310,
-    sheathingLabel: '7/16"',
+    sheathingLabel: '7/16" + GWB',
   },
   {
     code: 'SW4',
     blocked: true,
     description:
-      '7/16" sheathing one side, 8d 3/12; 1/2" gypsum other side No.6 Type S/W screws 1-1/4" long 4/12',
+      'Blocked 7/16" Str I WSP 8d 3/12 + 1/2" GWB other side No.6 screws 4/12 (verify GWB in SDC D–F)',
     side1Nominal: 1415,
     side2Nominal: 310,
-    sheathingLabel: '7/16"',
+    sheathingLabel: '7/16" + GWB',
   },
   {
     code: 'SW5',
     blocked: true,
-    description: '7/16" sheathing both sides, 8d 4/12 (edge/field)',
+    description: 'Blocked 7/16" Structural I WSP both sides, 8d common 4/12 (edge/field)',
     side1Nominal: 1105,
     side2Nominal: 1105,
-    sheathingLabel: '7/16"x2',
+    sheathingLabel: '7/16" Str I ×2',
   },
   {
     code: 'SW6',
@@ -306,11 +306,11 @@ export const LRP_TABLE = {
 } as const;
 
 export const DESIGN_CRITERIA: readonly string[] = [
-  'Wind loads per ASCE 7-16 / 7-10 MWFRS (ASD 0.6W, min 16 psf walls / 8 psf roof)',
-  'Seismic story shear per ASCE 7-16 (ASD 0.7E, redundancy ρ = 1.3)',
-  'Wood-frame shear wall capacities per 2021 SDPWS Table 4.3A & Section 4.3',
-  'Aspect ratio factor = 1.25 − 0.125(h/b) for 2 < h/b ≤ 3.5 (blocked); max 2:1 unblocked',
-  'Hold-downs & strap ties per Simpson Strong-Tie catalog & SDPWS Eq. 4.3-7 / 4.3-8',
+  'Wind per ASCE 7-16 Ch. 27/28 MWFRS (ASD 0.6W; min 9.6 psf walls / 4.8 psf roof ASD, or 16/8 psf conservative)',
+  'Seismic per ASCE 7-16 §12.7.2 & §2.4.1 (20% snow if Pf > 30 psf; ASD 0.7E, ρ = 1.3)',
+  'Shear walls per AWC SDPWS 2021 Table 4.3A & §4.3 (AR = 1.25 − 0.125h/b for 2 < h/b ≤ 3.5; max 2:1 unblocked)',
+  'Overturning per SDPWS Eq. 4.3-7 (SEG) / Eq. 4.3-8 (PERF: Vh / CoΣLi) with 0.6D wind / (0.6−0.14Sds)D seismic',
+  'SDC D–F: verify GWB exclusion (IBC §2306.3) and 3× framing + 3″×3″×0.229″ plate washers if v > 350 plf ASD',
 ] as const;
 
 export function createDefaultState(): LateralProjectState {
@@ -337,6 +337,7 @@ export function createDefaultState(): LateralProjectState {
       roofPitchX12: 8,
       gustFactorG: 0.85,
       kd: 0.85,
+      windMinMode: 'code_asd',
     },
     seismic: {
       sdc: 'D1',
