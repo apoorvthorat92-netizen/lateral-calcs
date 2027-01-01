@@ -66,6 +66,8 @@ export interface DetectedOpening {
   widthFt: number;
   scheduleSpanFt: number;
   isInterior: boolean;
+  planXFt?: number;
+  planYFt?: number;
 }
 
 export interface AnalyzedDxfPlan {
@@ -742,6 +744,9 @@ export function analyzeDxfFloorPlan(
       if (a.isInterior !== b.isInterior) continue;
       const gap = b.startFt - a.endFt;
       if (gap >= 1.5 && gap <= 20.5) {
+        const midAlong = (a.endFt + b.startFt) / 2;
+        const planXFt = ax.axis === 'H' ? midAlong : ax.rawPos;
+        const planYFt = ax.axis === 'H' ? ax.rawPos : midAlong;
         detectedOpenings.push({
           gridLabel: ax.label,
           axis: ax.axis,
@@ -750,10 +755,43 @@ export function analyzeDxfFloorPlan(
           widthFt: Number(gap.toFixed(2)),
           scheduleSpanFt: roundSpanUp(gap),
           isInterior: a.isInterior,
+          planXFt: Number(planXFt.toFixed(2)),
+          planYFt: Number(planYFt.toFixed(2)),
         });
       }
     }
   }
+
+  // Sort clockwise starting from top-left corner (minX, maxY in DXF coords where Y points up)
+  const planSpanX = Math.max(maxX - minX, 1);
+  const planSpanY = Math.max(maxY - minY, 1);
+  const edgeTol = Math.min(planSpanX, planSpanY) * 0.25;
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+
+  const clockwiseKey = (op: DetectedOpening): [number, number] => {
+    const cx = op.planXFt ?? centerX;
+    const cy = op.planYFt ?? centerY;
+    // 0: Top edge (left -> right)
+    if (maxY - cy <= edgeTol && op.axis === 'H') return [0, cx];
+    // 1: Right edge (top -> bottom)
+    if (maxX - cx <= edgeTol && op.axis === 'V') return [1, -cy];
+    // 2: Bottom edge (right -> left)
+    if (cy - minY <= edgeTol && op.axis === 'H') return [2, -cx];
+    // 3: Left edge (bottom -> top)
+    if (cx - minX <= edgeTol && op.axis === 'V') return [3, cy];
+    // 4: Interior openings — clockwise angle around plan center starting from top-left (-3*pi/4 in Y-down screen coords)
+    const angleFromTopLeft =
+      ((Math.atan2(centerY - cy, cx - centerX) + (3 * Math.PI) / 4) % (2 * Math.PI) + 2 * Math.PI) %
+      (2 * Math.PI);
+    return [4, angleFromTopLeft];
+  };
+
+  detectedOpenings.sort((a, b) => {
+    const [ea, va] = clockwiseKey(a);
+    const [eb, vb] = clockwiseKey(b);
+    return ea !== eb ? ea - eb : va - vb;
+  });
 
   return {
     unit: opts.unit,
@@ -1063,16 +1101,18 @@ export function buildAutoDesignedState(
   const levelsBottomUp: StoryLevel[] = ['First Story', 'Second Story', 'Third Story'];
   const topLevel = activeLevels[0]; // activeLevels is top-down
   const detectedHeaders: ScheduleItem[] = [];
-  let hMark = 1;
-  for (const lvl of levelsBottomUp) {
+  for (let lvlIdx = 0; lvlIdx < levelsBottomUp.length; lvlIdx++) {
+    const lvl = levelsBottomUp[lvlIdx];
     const plan = levelPlans[lvl];
     if (!plan) continue;
     const isTop = lvl === topLevel;
-    for (const op of plan.detectedOpenings) {
+    const levelPrefix = (lvlIdx + 1) * 100; // 100, 200, 300
+    plan.detectedOpenings.forEach((op, i) => {
+      const mark = `HB${levelPrefix + i + 1}`;
       detectedHeaders.push({
         id: createId('hd'),
         level: lvl,
-        mark: `H${hMark++}`,
+        mark,
         qty: 1,
         exposure: headerExp,
         span_ft: op.scheduleSpanFt,
@@ -1084,7 +1124,7 @@ export function buildAutoDesignedState(
         snowType: 'heated',
         note: `GRID ${op.gridLabel} · ${op.widthFt.toFixed(1)}′ opening (${op.isInterior ? 'S-nonbearing' : 'S-Bearingwalls'})`,
       });
-    }
+    });
   }
 
   return {

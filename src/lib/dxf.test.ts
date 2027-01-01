@@ -197,7 +197,7 @@ describe('DXF parser & auto-design (S-Grids / S-Bearingwalls)', () => {
     expect(auto.deadLoadSummary).toContain('50 LF ext');
   });
 
-  it('detects wall openings between collinear DXF segments for Header Calcs', () => {
+  it('detects wall openings clockwise from top-left and names them HB101/HB201 by level', () => {
     const parsed = parseDxfString(generateSampleDxfString(), 'sample.dxf');
     const plan = analyzeDxfFloorPlan(parsed, {
       gridLayer: 'S-Grids',
@@ -205,19 +205,20 @@ describe('DXF parser & auto-design (S-Grids / S-Bearingwalls)', () => {
       unit: 'ft',
     });
 
-    // Grid A has gap 12 -> 26 (14 ft), Grid C has gap 14 -> 28 (14 ft), Grid 1 has 12 -> 18 (6 ft), Grid 3 has 14 -> 20 (6 ft)
-    expect(plan.detectedOpenings.length).toBe(4);
-    expect(plan.detectedOpenings.some((o) => o.gridLabel === 'A' && o.widthFt === 14 && o.scheduleSpanFt === 14)).toBe(true);
-    expect(plan.detectedOpenings.some((o) => o.gridLabel === '1' && o.widthFt === 6 && o.scheduleSpanFt === 6)).toBe(true);
+    // Clockwise from top-left corner:
+    // Top: Grid A (14 ft) -> Right: Grid 3 (6 ft) -> Bottom: Grid C (14 ft) -> Left: Grid 1 (6 ft)
+    expect(plan.detectedOpenings.map((o) => o.gridLabel)).toEqual(['A', '3', 'C', '1']);
+    expect(plan.detectedOpenings.map((o) => o.scheduleSpanFt)).toEqual([14, 6, 14, 6]);
 
     const auto = buildAutoDesignedState(
       createDefaultState(),
-      { 'First Story': plan },
+      { 'First Story': plan, 'Second Story': plan },
       { defaultWallHeightFt: 9, autoSelectSw: true }
     );
-    expect(auto.detectedHeaders.length).toBe(4);
-    expect(auto.detectedHeaders[0].mark).toBe('H1');
-    expect(auto.detectedHeaders[0].level).toBe('First Story');
-    expect(auto.detectedHeaders.some((h) => h.span_ft === 14)).toBe(true);
+    expect(auto.detectedHeaders.length).toBe(8);
+    const l1Marks = auto.detectedHeaders.filter((h) => h.level === 'First Story').map((h) => h.mark);
+    const l2Marks = auto.detectedHeaders.filter((h) => h.level === 'Second Story').map((h) => h.mark);
+    expect(l1Marks).toEqual(['HB101', 'HB102', 'HB103', 'HB104']);
+    expect(l2Marks).toEqual(['HB201', 'HB202', 'HB203', 'HB204']);
   });
 });

@@ -77,16 +77,24 @@ export function saveProjectState(state: ProjectState): void {
   }
 }
 
-export function nextSuggestedMark(items: readonly ScheduleItem[]): string {
-  let maxNum = 200;
+export function nextSuggestedMark(items: readonly ScheduleItem[], level?: string): string {
+  const lvlLower = (level ?? '').toLowerCase();
+  const levelDigit =
+    lvlLower.includes('third') || lvlLower.includes('3')
+      ? 3
+      : lvlLower.includes('second') || lvlLower.includes('2')
+        ? 2
+        : 1;
+  const baseNum = levelDigit * 100;
+  let maxNum = baseNum;
   for (const item of items) {
-    const match = /^H(\d+)$/i.exec(item.mark.trim());
+    const match = /^HB(\d+)$/i.exec(item.mark.trim());
     if (match) {
       const n = Number.parseInt(match[1], 10);
-      if (n > maxNum) maxNum = n;
+      if (Math.floor(n / 100) === levelDigit && n > maxNum) maxNum = n;
     }
   }
-  return `H${maxNum + 1}`;
+  return `HB${maxNum + 1}`;
 }
 
 export function sortItemsByLevel(items: readonly ScheduleItem[]): ScheduleItem[] {
