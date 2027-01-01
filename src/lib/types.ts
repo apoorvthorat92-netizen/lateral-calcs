@@ -102,6 +102,7 @@ export interface PerfWallRow {
   openingHeightFt: number;
   deadLoadPlf?: number; // Permanent dead load bearing on wall (default 0 plf conservative)
   windUpliftPlf?: number; // Concurrent ASD roof wind uplift (0.6W, plf) deducted when wind governs
+  tensionAboveLb?: number; // Hold-down tension carried down from stacked wall above (lb)
 }
 
 export interface SegWallRow {
@@ -111,6 +112,7 @@ export interface SegWallRow {
   heightFt: number;
   deadLoadPlf?: number; // Permanent dead load bearing on wall (default 0 plf conservative)
   windUpliftPlf?: number; // Concurrent ASD roof wind uplift (0.6W, plf) deducted when wind governs
+  tensionAboveLb?: number; // Hold-down tension carried down from stacked wall above (lb)
 }
 
 export interface GridLineItem {

@@ -43,6 +43,14 @@ export const RISK_INFO: Record<RiskCategory, string> = {
   IV: 'Crucial to human life',
 };
 
+// ASCE 7-10/16/22 Table 1.5-2 Seismic Importance Factor, Ie
+export const SEISMIC_IMPORTANCE_IE: Record<RiskCategory, number> = {
+  I: 1.0,
+  II: 1.0,
+  III: 1.25,
+  IV: 1.5,
+};
+
 export const ZONE_OPTIONS: readonly HorizontalZone[] = ['A', 'B', 'C', 'D'] as const;
 
 export const ZONE_INFO: Record<HorizontalZone, { label: string; minPsf: number }> = {

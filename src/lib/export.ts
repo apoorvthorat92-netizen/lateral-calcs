@@ -88,8 +88,8 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
     styles: { fontSize: 8.5, cellPadding: 2.2 },
     head: [['Wind Parameter', 'Value', 'Seismic Parameter', 'Value']],
     body: [
-      ['Wind Speed, V', `${state.wind.windSpeedMph} mph`, 'Sds (g)', `${state.seismic.sds}`],
-      ['Exposure / Enclosure', `Exp ${state.wind.exposure} / ${state.wind.enclosure}`, 'Height Factor F / R', `${seisRes.heightFactorF} / ${seisRes.responseModR}`],
+      ['Wind Speed, V', `${state.wind.windSpeedMph} mph`, 'Sds (g) / Ie', `${state.seismic.sds} / ${seisRes.importanceIe.toFixed(2)}`],
+      ['Exposure / Enclosure', `Exp ${state.wind.exposure} / ${state.wind.enclosure}`, 'Height Factor F / R', `${seisRes.heightFactorF} / ${seisRes.responseModR}${seisRes.csMinApplied ? ' (min Cs)' : ''}`],
       ['Kz / Ke / qz', `${fmt(windRes.kz, 3)} / ${fmt(windRes.ke, 3)} / ${fmt(windRes.qzPsf, 2)} psf`, 'Seismic Snow Load', `${fmt(seisRes.seismicSnowPsf, 1)} psf`],
       ['Net P / ASD 0.6P', `${fmt(windRes.ultimatePressurePsf, 2)} / ${fmt(windRes.asdRawPsf, 2)} psf`, '1st Story Shear', `${fmt(seisRes.storyShearResisted['First Story'], 0)} lb`],
       ['Design Wind Pressure', `${fmt(windRes.designPressurePsf, 2)} psf (Zone ${state.wind.zone})`, '2nd / 3rd Story Shear', `${fmt(seisRes.storyShearResisted['Second Story'], 0)} / ${fmt(seisRes.storyShearResisted['Third Story'], 0)} lb`],
@@ -154,6 +154,34 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
   designCriteria.forEach((c, i) => {
     doc.text(`• ${c}`, 14, y + 4 + i * 3.8);
   });
+
+  const notesY = y + 6 + designCriteria.length * 3.8;
+  const pageH = doc.internal.pageSize.getHeight();
+  let ny = notesY;
+  if (ny > pageH - 36) {
+    doc.addPage();
+    ny = 20;
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text('ENGINEERING NOTES & DISCLAIMER', 14, ny);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  const engineeringNotes = [
+    '• Wood Structural Panels (Structural I): Nominal shear values for SW0–SW5 assume Structural I WSP sheathing per AWC SDPWS. Verify or adjust capacity if using standard Rated Sheathing.',
+    '• Anchor Bolts & Hold-Downs: All HDUE hold-downs assume Simpson Strong-Tie ESR-2330 / F-C-HDUE25 installation with ASTM F1554 Gr. 36 anchor bolts (min.), matching post sizes, and 0.229" × 3" × 3" plate washers in SDC D–F where required.',
+    '• GWB Seismic Exclusion: In SDC D/D1, gypsum wallboard (GWB) on SW2–SW4 is automatically excluded from seismic shear wall capacity per IBC §2306.3 / SDPWS §4.3.3.3 (still included for wind).',
+    '• Additional Checks Required: Confirm compression post/stud buckling, anchor bolt shear/spacing, perforated sill plate uplift, diaphragm/collector transfer, drift limits, and local code amendments.',
+    '• Disclaimer: This report is a calculation aid only and does not replace independent engineering judgment. All inputs, detailing, and results must be reviewed and sealed by a licensed Professional Engineer (PE) or Designer of Record.',
+  ];
+  let curY = ny + 3.8;
+  engineeringNotes.forEach((n) => {
+    const lines = doc.splitTextToSize(n, 185);
+    doc.text(lines, 14, curY);
+    curY += lines.length * 3.3 + 0.6;
+  });
+  doc.setTextColor(15, 23, 42);
 
   // FOLLOWING PAGES: 1 page per Grid Line
   state.gridLines.forEach((gl, idx) => {
@@ -299,8 +327,8 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
         [
           'Permanent DL (plf / W)',
           `${fmt(res.holdDown.deadLoadPlf, 0)} plf / ${fmt(res.holdDown.deadLoadWLb, 0)} lb`,
-          'ASD Wind Uplift',
-          `${fmt(res.holdDown.windUpliftPlf, 0)} plf / ${fmt(res.holdDown.windUpliftLb, 0)} lb`,
+          'ASD Wind Uplift / T_above',
+          `${fmt(res.holdDown.windUpliftLb, 0)} lb / ${fmt(res.holdDown.tensionAboveLb, 0)} lb`,
         ],
         ['Ref Length, L / ΣFull', `${fmt(res.holdDown.wallLengthRefFt, 1)} / ${fmt(res.holdDown.sumFullHeightFt, 1)} ft`, 'Governing Tension T', `${fmt(res.holdDown.tensionForceTLb, 0)} lb`],
         ['Overturning Mo = h·V', `${fmt(res.holdDown.overturningMomentMo, 0)} lb-ft`, `Resisting Md (${res.holdDown.deadLoadFactor.toFixed(2)}D${res.holdDown.windUpliftLb > 0 ? ' − U' : ''})`, `${fmt(res.holdDown.resistingMomentMd, 0)} lb-ft`],
@@ -319,8 +347,8 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
         startY: gy,
         theme: 'grid',
         headStyles: { fillColor: [15, 23, 42] },
-        styles: { fontSize: 7.0, cellPadding: 1.6 },
-        head: [['Wall', 'Type', 'SW', 'V (lb)', 'h', 'ΣFull/L', 'Co', 'DL (plf)', 'Uplift (plf)', 'DL W (lb)', 'Tension T', 'Tie Model', 'Cap (lb)']],
+        styles: { fontSize: 6.7, cellPadding: 1.5 },
+        head: [['Wall', 'Type', 'SW', 'V (lb)', 'h', 'ΣFull/L', 'Co', 'DL (plf)', 'Uplift', 'T_above', 'DL W', 'Tension T', 'Tie Model', 'Cap']],
         body: res.wallHoldDowns.map((wh) => [
           wh.label,
           wh.wallType,
@@ -331,6 +359,7 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
           wh.coFactor !== null ? fmt(wh.coFactor, 2) : '—',
           fmt(wh.deadLoadPlf, 0),
           fmt(wh.windUpliftPlf, 0),
+          fmt(wh.tensionAboveLb, 0),
           fmt(wh.deadLoadWLb, 0),
           fmt(wh.tensionForceTLb, 0),
           wh.selectedModel ?? (wh.notRequired ? 'None req’d' : 'Exceeds'),

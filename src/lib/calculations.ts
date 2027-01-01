@@ -10,6 +10,7 @@ import {
   HOLD_DOWN_OPTIONS,
   LRP_TABLE,
   SDPWS_LABELS,
+  SEISMIC_IMPORTANCE_IE,
   SHEAR_WALL_SPECS,
   SHEAR_WALL_SYSTEM_R,
   STORY_HEIGHT_FACTOR,
@@ -164,9 +165,11 @@ export interface SeismicResult {
   snowThresholdPsf: number;
   snowFactor: number;
   heightFactorF: number;
+  importanceIe: number;
   seismicSnowPsf: number;
   responseModR: number;
-  csFactor: number; // F * Sds * asdFactor * rho / R
+  csMinApplied: boolean;
+  csFactor: number; // max(F * Sds * Ie * rho / R, max(0.044*Sds*Ie, 0.01)) * asdFactor
   roofRows: ComputedDeadLoadRow[];
   upperFloorRows: ComputedDeadLoadRow[];
   secondFloorRows: ComputedDeadLoadRow[];
@@ -206,12 +209,17 @@ export function calcSeismicLoads(
 ): SeismicResult {
   const asceMeta = ASCE_LABELS[asceEdition] ?? ASCE_LABELS.ASCE_7_16;
   const heightFactorF = STORY_HEIGHT_FACTOR[s.stories];
+  const importanceIe = SEISMIC_IMPORTANCE_IE[s.riskCategory] ?? 1.0;
   // ASCE 7-10/7-16 §12.7.2: 20% if Pf > 30 psf; ASCE 7-22 §12.7.2: 15% if Pf > 45 psf
   const snowThresholdPsf = asceMeta.snowThresholdPsf;
   const snowFactor = asceMeta.snowFactor;
   const seismicSnowPsf = s.baseSnowPsf > snowThresholdPsf ? s.baseSnowPsf * snowFactor : 0;
   const responseModR = SHEAR_WALL_SYSTEM_R[s.shearWallType] || 6.5;
-  const csFactor = (heightFactorF * s.sds * s.asdFactor * s.redundancyRho) / responseModR;
+  const csStrengthRaw = (heightFactorF * s.sds * importanceIe * s.redundancyRho) / responseModR;
+  // ASCE 7-10/7-16/7-22 §12.8.1.1 Eq. 12.8-5 minimum Cs
+  const csStrengthMin = Math.max(0.044 * s.sds * importanceIe, 0.01);
+  const csMinApplied = csStrengthRaw < csStrengthMin;
+  const csFactor = Math.max(csStrengthRaw, csStrengthMin) * s.asdFactor;
 
   const roofRows = evalDeadLoadRows(s.roofLoads, seismicSnowPsf);
   const upperFloorRows = evalDeadLoadRows(s.upperFloorLoads, seismicSnowPsf);
@@ -255,8 +263,10 @@ export function calcSeismicLoads(
     snowThresholdPsf,
     snowFactor,
     heightFactorF,
+    importanceIe,
     seismicSnowPsf,
     responseModR,
+    csMinApplied,
     csFactor,
     roofRows,
     upperFloorRows,
@@ -285,6 +295,7 @@ export interface ComputedShearWallCap {
   side2Nominal: number;
   side1Reduced: number;
   side2Reduced: number;
+  side1SeismicAsdPlf: number;
   seismicAsdPlf: number;
   windAsdPlf: number;
 }
@@ -308,6 +319,8 @@ export function calcShearCapacities(cfg: ShearCapacityInputs): ShearCapacityTabl
     const mult = spec.blocked ? sgFactor : sgFactor * unblockedAdjFactor;
     const side1Reduced = spec.side1Nominal * mult;
     const side2Reduced = spec.side2Nominal * mult;
+    const side1SeismicAsdPlf =
+      cfg.seismicAsdFactor > 0 ? side1Reduced / cfg.seismicAsdFactor : 0;
     const seismicAsdPlf =
       cfg.seismicAsdFactor > 0 ? (side1Reduced + side2Reduced) / cfg.seismicAsdFactor : 0;
     const windAsdPlf =
@@ -322,6 +335,7 @@ export function calcShearCapacities(cfg: ShearCapacityInputs): ShearCapacityTabl
       side2Nominal: spec.side2Nominal,
       side1Reduced,
       side2Reduced,
+      side1SeismicAsdPlf,
       seismicAsdPlf,
       windAsdPlf,
     };
@@ -414,6 +428,7 @@ export interface WallHoldDownResult {
   windUpliftPlf: number;
   windUpliftLb: number;
   netResistingCreditLb: number;
+  tensionAboveLb: number;
   overturningMomentMo: number;
   resistingMomentMd: number;
   requiredMomentMr: number;
@@ -437,6 +452,7 @@ export interface HoldDownResult {
   deadLoadWLb: number;
   windUpliftPlf: number;
   windUpliftLb: number;
+  tensionAboveLb: number;
   shearForceVLb: number;
   overturningMomentMo: number;
   resistingMomentMd: number;
@@ -502,6 +518,9 @@ export function calcGridLine(
     gl.totalBuildingWidthFt > 0 ? seismicTribWidthFt / gl.totalBuildingWidthFt : 0;
   const seismicForceLb = storySeismicShearLb * seismicProportion;
 
+  const isHighSdc = sdc === 'D' || sdc === 'D1';
+  const isGwbCombo = (code: ShearWallCode) => code === 'SW2' || code === 'SW3' || code === 'SW4';
+
   // Always evaluate BOTH perforated and segmented walls so mixed lines work seamlessly
   const perfWalls: ComputedPerfWall[] = gl.perfWalls.map((row) => {
     const aspectRatio = row.shortestSegFt > 0 ? row.wallHeightFt / row.shortestSegFt : null;
@@ -517,7 +536,11 @@ export function calcGridLine(
       aspectRatio !== null ? calcAspectRatioFactor(row.swCode, aspectRatio) : 0;
     const spec = caps.byCode[row.swCode];
     const baseWindPlf = spec?.windAsdPlf ?? 0;
-    const baseSeismicPlf = spec?.seismicAsdPlf ?? 0;
+    // IBC §2306.3 / SDPWS §4.3.3.3: exclude GWB side for seismic in SDC D/D1 (SW2-SW4)
+    const baseSeismicPlf =
+      isHighSdc && isGwbCombo(row.swCode)
+        ? (spec?.side1SeismicAsdPlf ?? 0)
+        : (spec?.seismicAsdPlf ?? 0);
     const designWindPlf = aspectFactor * baseWindPlf * coFactor;
     const designSeismicPlf = aspectFactor * baseSeismicPlf * coFactor;
     const windCapLb = designWindPlf * row.perfLengthFt;
@@ -544,7 +567,11 @@ export function calcGridLine(
       aspectRatio !== null ? calcAspectRatioFactor(row.swCode, aspectRatio) : 0;
     const spec = caps.byCode[row.swCode];
     const baseWindPlf = spec?.windAsdPlf ?? 0;
-    const baseSeismicPlf = spec?.seismicAsdPlf ?? 0;
+    // IBC §2306.3 / SDPWS §4.3.3.3: exclude GWB side for seismic in SDC D/D1 (SW2-SW4)
+    const baseSeismicPlf =
+      isHighSdc && isGwbCombo(row.swCode)
+        ? (spec?.side1SeismicAsdPlf ?? 0)
+        : (spec?.seismicAsdPlf ?? 0);
     const designWindPlf = aspectFactor * baseWindPlf;
     const designSeismicPlf = aspectFactor * baseSeismicPlf;
     const windCapLb = designWindPlf * row.lengthFt;
@@ -670,14 +697,15 @@ export function calcGridLine(
     const effectiveFullHeightFt = Math.min(wallLengthRefFt, Math.max(0, w.fullHeightLengthFt));
     const deadLoadPlf = Math.max(0, w.deadLoadPlf ?? 0);
     const windUpliftPlf = Math.max(0, w.windUpliftPlf ?? 0);
+    const tensionAboveLb = Math.max(0, w.tensionAboveLb ?? 0);
     const deadLoadWLb = deadLoadPlf * effectiveFullHeightFt;
     const windUpliftLb = windGoverns ? windUpliftPlf * effectiveFullHeightFt : 0;
     const overturningMomentMo = w.wallHeightFt * shearShareLb;
-    // SDPWS §4.3.6.4.2 Eq. 4.3-8: T = V_i * h_i / (Co_i * sum(Li)) - (gamma_D * W_i - W_uplift) / 2
+    // SDPWS §4.3.6.4.2 Eq. 4.3-8: T = V_i * h_i / (Co_i * sum(Li)) - (gamma_D * W_i - W_uplift) / 2 + T_above
     const effectiveDenom = w.coFactor * effectiveFullHeightFt;
     const grossTensionLb = effectiveDenom > 0 ? overturningMomentMo / effectiveDenom : 0;
     const netResistingCreditLb = (deadLoadFactor * deadLoadWLb - windUpliftLb) / 2;
-    const tensionForceTLb = Math.max(0, grossTensionLb - netResistingCreditLb);
+    const tensionForceTLb = Math.max(0, grossTensionLb - netResistingCreditLb) + tensionAboveLb;
     const resistingMomentMd = netResistingCreditLb * wallLengthRefFt;
     const requiredMomentMr = overturningMomentMo - resistingMomentMd;
     const tie = selectTie(tensionForceTLb);
@@ -699,6 +727,7 @@ export function calcGridLine(
       windUpliftPlf,
       windUpliftLb,
       netResistingCreditLb,
+      tensionAboveLb,
       overturningMomentMo,
       resistingMomentMd,
       requiredMomentMr,
@@ -713,15 +742,17 @@ export function calcGridLine(
     const wallLengthRefFt = Math.max(0, w.lengthFt);
     const deadLoadPlf = Math.max(0, w.deadLoadPlf ?? 0);
     const windUpliftPlf = Math.max(0, w.windUpliftPlf ?? 0);
+    const tensionAboveLb = Math.max(0, w.tensionAboveLb ?? 0);
     const deadLoadWLb = deadLoadPlf * wallLengthRefFt;
     const windUpliftLb = windGoverns ? windUpliftPlf * wallLengthRefFt : 0;
     const overturningMomentMo = w.heightFt * shearShareLb;
-    // SDPWS §4.3.6.1.2 Eq. 4.3-7: T = (V_j * h_j - (gamma_D * W_j - W_uplift) * b_j / 2) / b_j
+    // SDPWS §4.3.6.1.2 Eq. 4.3-7: T = (V_j * h_j - (gamma_D * W_j - W_uplift) * b_j / 2) / b_j + T_above
     const netResistingCreditLb = (deadLoadFactor * deadLoadWLb - windUpliftLb) / 2;
     const resistingMomentMd = netResistingCreditLb * wallLengthRefFt;
     const requiredMomentMr = overturningMomentMo - resistingMomentMd;
-    const tensionForceTLb =
+    const localTensionLb =
       requiredMomentMr > 0 && wallLengthRefFt > 0 ? requiredMomentMr / wallLengthRefFt : 0;
+    const tensionForceTLb = localTensionLb + tensionAboveLb;
     const tie = selectTie(tensionForceTLb);
 
     wallHoldDowns.push({
@@ -741,6 +772,7 @@ export function calcGridLine(
       windUpliftPlf,
       windUpliftLb,
       netResistingCreditLb,
+      tensionAboveLb,
       overturningMomentMo,
       resistingMomentMd,
       requiredMomentMr,
@@ -779,6 +811,7 @@ export function calcGridLine(
         deadLoadWLb: governingWall.deadLoadWLb,
         windUpliftPlf: governingWall.windUpliftPlf,
         windUpliftLb: governingWall.windUpliftLb,
+        tensionAboveLb: governingWall.tensionAboveLb,
         shearForceVLb: governingWall.shearShareLb,
         overturningMomentMo: governingWall.overturningMomentMo,
         resistingMomentMd: governingWall.resistingMomentMd,
@@ -802,6 +835,7 @@ export function calcGridLine(
         deadLoadWLb: 0,
         windUpliftPlf: 0,
         windUpliftLb: 0,
+        tensionAboveLb: 0,
         shearForceVLb: 0,
         overturningMomentMo: 0,
         resistingMomentMd: 0,
@@ -815,7 +849,6 @@ export function calcGridLine(
 
   // Automated SDPWS & IBC/IRC Code Compliance Warnings across BOTH wall arrays
   const codeWarnings: string[] = [];
-  const isHighSdc = sdc === 'D' || sdc === 'D1';
   const allRows: Array<{ swCode: string; baseSeismicPlf: number; aspectRatio: number | null }> = [
     ...perfWalls,
     ...segWalls,
@@ -840,7 +873,7 @@ export function calcGridLine(
   }
   if (isHighSdc && usesGwb) {
     codeWarnings.push(
-      `${bldgLabel} §2306.3 / ${sdpwsLabel} §4.3.3.3: In SDC D–F, gypsum wallboard (SW2–SW4) generally cannot be combined with wood structural panels for seismic resistance — verify or exclude GWB side.`
+      `${bldgLabel} §2306.3 / ${sdpwsLabel} §4.3.3.3: GWB side (SW2–SW4) is automatically excluded from seismic capacity in SDC D–F (WSP side only). GWB remains included for wind.`
     );
   }
   if (isHighSdc && highSeisShear) {

@@ -338,4 +338,62 @@ describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
     expect(resSeis.holdDown.windUpliftLb).toBe(0);
     expect(resSeis.codeWarnings.some((w) => w.includes('net uplift tension'))).toBe(false);
   });
+
+  it('applies seismic importance factor Ie and ASCE 7 §12.8.1.1 minimum Cs', () => {
+    const base = createDefaultState().seismic;
+    const cat2 = calcSeismicLoads({ ...base, riskCategory: 'II' }, 'ASCE_7_16');
+    const cat3 = calcSeismicLoads({ ...base, riskCategory: 'III' }, 'ASCE_7_16');
+    const cat4 = calcSeismicLoads({ ...base, riskCategory: 'IV' }, 'ASCE_7_16');
+
+    expect(cat2.importanceIe).toBe(1.0);
+    expect(cat3.importanceIe).toBe(1.25);
+    expect(cat4.importanceIe).toBe(1.5);
+    expect(cat3.csFactor).toBeCloseTo(cat2.csFactor * 1.25, 6);
+    expect(cat4.csFactor).toBeCloseTo(cat2.csFactor * 1.5, 6);
+
+    // Very low Sds triggers the 0.01 * asdFactor minimum Cs floor
+    const lowSds = calcSeismicLoads({ ...base, sds: 0.01, riskCategory: 'II' }, 'ASCE_7_16');
+    expect(lowSds.csMinApplied).toBe(true);
+    expect(lowSds.csFactor).toBeCloseTo(0.01 * base.asdFactor, 6);
+  });
+
+  it('excludes GWB seismic capacity on SW2–SW4 in SDC D/D1 while keeping wind capacity', () => {
+    const state = createDefaultState();
+    const seis = calcSeismicLoads(state.seismic, 'ASCE_7_16');
+    const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
+
+    const gwbSeg = {
+      ...state.gridLines[0],
+      perfWalls: [],
+      segWalls: [{ id: 's1', swCode: 'SW2' as const, lengthFt: 10, heightFt: 9 }],
+    };
+
+    const res = calcGridLine(gwbSeg, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    // Wind still uses full SW2 (side1 + side2)
+    expect(res.segWalls[0].baseWindPlf).toBeCloseTo(hfCaps.byCode.SW2.windAsdPlf, 4);
+    // Seismic uses WSP side1 only (equal to SW1 seismic capacity)
+    expect(res.segWalls[0].baseSeismicPlf).toBeCloseTo(hfCaps.byCode.SW1.seismicAsdPlf, 4);
+    expect(res.codeWarnings.some((w) => w.includes('automatically excluded from seismic capacity'))).toBe(true);
+  });
+
+  it('adds multi-story tensionAboveLb carry-down directly to hold-down tension', () => {
+    const state = createDefaultState();
+    const seis = calcSeismicLoads(state.seismic, 'ASCE_7_16');
+    const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
+
+    const baseSeg = {
+      ...state.gridLines[0],
+      perfWalls: [],
+      segWalls: [{ id: 's1', swCode: 'SW1' as const, lengthFt: 10, heightFt: 9 }],
+    };
+    const stackedSeg = {
+      ...baseSeg,
+      segWalls: [{ ...baseSeg.segWalls[0], tensionAboveLb: 1500 }],
+    };
+
+    const resBase = calcGridLine(baseSeg, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    const resStacked = calcGridLine(stackedSeg, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(resStacked.holdDown.tensionAboveLb).toBe(1500);
+    expect(resStacked.holdDown.tensionForceTLb).toBeCloseTo(resBase.holdDown.tensionForceTLb + 1500, 4);
+  });
 });

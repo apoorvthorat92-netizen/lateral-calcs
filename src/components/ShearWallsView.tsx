@@ -1076,7 +1076,7 @@ export function ShearWallsView({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <p className="field-hint" style={{ margin: 0, flex: '1 1 320px' }}>
-                      Optional: Enter <strong>Dead Load (plf)</strong> (permanent roof/floor/wall weight only — no live or snow) and <strong>Roof Uplift (plf)</strong> if wind lifts the roof above. Leave at 0 for a conservative check.
+                      Optional: Enter <strong>Dead Load (plf)</strong> (permanent roof/floor/wall weight only — no live or snow), <strong>Roof Uplift (plf)</strong> if wind lifts the roof above, and <strong>Tension Above (lb)</strong> for stacked walls on multi-story buildings. Leave at 0 for a single-story conservative check.
                     </p>
                     <div className="preset-pills" aria-label="Quick dead load presets">
                       <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 600 }}>Set DL:</span>
@@ -1122,6 +1122,9 @@ export function ShearWallsView({
                           <th className="num" title="ASD roof wind uplift deducted when Wind governs">
                             Roof Uplift (plf)
                           </th>
+                          <th className="num" title="Hold-down tension carried down from a stacked wall above (0 for top/single story)">
+                            Tension Above (lb)
+                          </th>
                           <th className="num">Total DL (lb)</th>
                           <th className="num">Tension (lb)</th>
                           <th>Selected Tie</th>
@@ -1137,7 +1140,11 @@ export function ShearWallsView({
                           !wh.notRequired;
                         const ok = wh.notRequired || wh.selectedModel !== null;
                         const rawId = wh.wallKey.replace(/^(perf|seg)-/, '');
-                        const updateWallLoad = (patch: { deadLoadPlf?: number; windUpliftPlf?: number }) => {
+                        const updateWallLoad = (patch: {
+                          deadLoadPlf?: number;
+                          windUpliftPlf?: number;
+                          tensionAboveLb?: number;
+                        }) => {
                           updateGridLine(activeGl.id, (g) =>
                             wh.wallType === 'PERF'
                               ? {
@@ -1190,6 +1197,21 @@ export function ShearWallsView({
                                 onChange={(e) =>
                                   updateWallLoad({
                                     windUpliftPlf: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="num" style={{ width: 112 }}>
+                              <input
+                                type="number"
+                                min={0}
+                                step={50}
+                                className="compact-input"
+                                aria-label={`Hold-down tension from story above lb for ${wh.label}`}
+                                value={wh.tensionAboveLb}
+                                onChange={(e) =>
+                                  updateWallLoad({
+                                    tensionAboveLb: Math.max(0, Number(e.target.value) || 0),
                                   })
                                 }
                               />
