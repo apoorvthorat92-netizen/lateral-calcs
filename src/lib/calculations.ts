@@ -1,10 +1,12 @@
 import {
   ASCE_LABELS,
+  BOUNDARY_POST_OPTIONS,
   BUILDING_CODE_PRESETS,
   CO_FULL_HEIGHT_RATIOS,
   CO_OPENING_THRESHOLDS,
   CO_TABLE,
   DEAD_LOAD_SOURCE_PSF,
+  DIAPHRAGM_OPTIONS,
   EXPOSURE_INFO,
   GCPI_MAP,
   HOLD_DOWN_OPTIONS,
@@ -1176,4 +1178,241 @@ export function syncGridLinesWithPlan(
     }
     return gl;
   });
+}
+
+// ---------------------------------------------------------------------------
+// 8. BOUNDARY POST / STUD PACK SIZER (NDS Column Stability Factor Cp)
+// ---------------------------------------------------------------------------
+export interface BoundaryPostResult {
+  label: string;
+  widthIn: number;
+  depthIn: number;
+  allowableLb: number;
+  dcRatio: number;
+  pass: boolean;
+  note: string;
+}
+
+export function calcBoundaryPost(
+  compressionLb: number,
+  wallHeightFt: number,
+  useDfSp: boolean,
+  selectedModel: string | null
+): BoundaryPostResult {
+  const hdMeta = selectedModel ? HOLD_DOWN_OPTIONS.find((h) => h.model === selectedModel) : undefined;
+  const minW = hdMeta?.minPostWidthIn ?? 3.0;
+  const minD = hdMeta?.minPostDepthIn ?? 3.5;
+
+  // Conservative No. 2 grade sawn lumber values, CD = 1.6 (wind/seismic ASD)
+  const fcStar = (useDfSp ? 1350 : 1150) * 1.6;
+  const eMin = useDfSp ? 580_000 : 470_000;
+  const c = 0.8;
+  const leIn = Math.max(48, wallHeightFt * 12);
+
+  const evalPost = (depthIn: number, areaIn2: number) => {
+    // Out-of-plane buckling governs (sheathing braces stud pack in wall plane)
+    const slenderness = Math.min(50, leIn / depthIn);
+    const fcE = (0.822 * eMin) / (slenderness * slenderness);
+    const ratio = fcE / fcStar;
+    const cp =
+      (1 + ratio) / (2 * c) -
+      Math.sqrt(Math.max(0, Math.pow((1 + ratio) / (2 * c), 2) - ratio / c));
+    return Math.max(0, fcStar * cp * areaIn2);
+  };
+
+  for (const opt of BOUNDARY_POST_OPTIONS) {
+    if (opt.widthIn + 0.01 < minW || opt.depthIn + 0.01 < minD) continue;
+    const allow = evalPost(opt.depthIn, opt.areaIn2);
+    if (allow >= compressionLb) {
+      return {
+        label: opt.label,
+        widthIn: opt.widthIn,
+        depthIn: opt.depthIn,
+        allowableLb: allow,
+        dcRatio: allow > 0 ? compressionLb / allow : 0,
+        pass: true,
+        note: hdMeta ? `Meets ${hdMeta.model} min. post (${hdMeta.minPost})` : 'NDS No. 2, CD=1.6',
+      };
+    }
+  }
+
+  const largest = BOUNDARY_POST_OPTIONS[BOUNDARY_POST_OPTIONS.length - 1];
+  const maxAllow = evalPost(largest.depthIn, largest.areaIn2);
+  return {
+    label: `${largest.label} (Verify PSL/Glulam)`,
+    widthIn: largest.widthIn,
+    depthIn: largest.depthIn,
+    allowableLb: maxAllow,
+    dcRatio: maxAllow > 0 ? compressionLb / maxAllow : Infinity,
+    pass: false,
+    note: 'Exceeds 6×6 sawn lumber capacity — verify engineered post (PSL/LSL/HSS).',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 9. FOUNDATION EMBEDMENT & EDGE-DISTANCE CHECK (HDUE Reference)
+// ---------------------------------------------------------------------------
+export interface FoundationCheckResult {
+  anchorBolt: string;
+  embedIn: number;
+  edgeDistIn: number;
+  minFootingWidthIn: number;
+  note: string;
+}
+
+export function getFoundationCheck(selectedModel: string | null): FoundationCheckResult | null {
+  if (!selectedModel) return null;
+  const hd = HOLD_DOWN_OPTIONS.find((h) => h.model === selectedModel);
+  if (!hd) return null;
+  return {
+    anchorBolt: hd.anchorBolt,
+    embedIn: hd.embedIn,
+    edgeDistIn: hd.edgeDistIn,
+    minFootingWidthIn: hd.minFootingWidthIn,
+    note: `Min. ${hd.embedIn}" embed · ${hd.edgeDistIn}" edge · ${hd.minFootingWidthIn}" stem/footing (ACI 318 ref, f'c ≥ 2,500 psi)`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 10. FLEXIBLE WOOD DIAPHRAGM, CHORD & COLLECTOR CALCULATOR (SDPWS 4.2)
+// ---------------------------------------------------------------------------
+export interface DiaphragmDirectionResult {
+  direction: 'N-S (Transverse)' | 'E-W (Longitudinal)';
+  spanLFt: number; // span perpendicular to lateral load
+  depthBFt: number; // depth parallel to lateral load
+  aspectRatio: number;
+  windForceLb: number;
+  seismicForceLb: number;
+  governingSource: 'Wind' | 'Seismic';
+  governingForceLb: number;
+  unitShearPlf: number;
+  chordForceLb: number; // T = C = (V * L) / (8 * B)
+  scheduleId: string;
+  scheduleLabel: string;
+  nailSpacing: string;
+  allowablePlf: number;
+  dcRatio: number;
+  aspectPass: boolean;
+  shearPass: boolean;
+  pass: boolean;
+}
+
+export interface CollectorLineResult {
+  gridName: string;
+  story: StoryLevel;
+  deliveredShearLb: number;
+  wallCapacityLb: number;
+  collectorForceLb: number; // drag force = max(0, delivered - capacity)
+}
+
+export interface DiaphragmResult {
+  story: StoryLevel;
+  transverse: DiaphragmDirectionResult;
+  longitudinal: DiaphragmDirectionResult;
+  collectors: CollectorLineResult[];
+}
+
+export function calcDiaphragm(
+  opts: {
+    story: StoryLevel;
+    lengthFt: number; // X dimension (ft)
+    widthFt: number; // Y dimension (ft)
+    storyHeightFt: number;
+    windPressurePsf: number;
+    seismicStoryShearLb: number;
+    sgFactor: number;
+    windAsdFactor: number;
+    seismicAsdFactor: number;
+    scheduleIdOverride?: string | null;
+    gridLines: Array<{ name: string; story: StoryLevel; windForceLb: number; seismicForceLb: number; windCapLb: number; seismicCapLb: number }>;
+  }
+): DiaphragmResult {
+  const Lx = Math.max(1, opts.lengthFt);
+  const Wy = Math.max(1, opts.widthFt);
+  const hEff = Math.max(4, opts.storyHeightFt);
+
+  const evalDir = (
+    direction: 'N-S (Transverse)' | 'E-W (Longitudinal)',
+    spanLFt: number,
+    depthBFt: number
+  ): DiaphragmDirectionResult => {
+    const windForceLb = opts.windPressurePsf * hEff * spanLFt;
+    const seismicForceLb = opts.seismicStoryShearLb;
+    const governingSource: 'Wind' | 'Seismic' = windForceLb >= seismicForceLb ? 'Wind' : 'Seismic';
+    const governingForceLb = Math.max(windForceLb, seismicForceLb);
+    const unitShearPlf = governingForceLb / (2 * depthBFt);
+    // Simple-span flexible diaphragm chord force: M = wL^2/8 = VL/8 => T = C = M/B
+    const chordForceLb = (governingForceLb * spanLFt) / (8 * depthBFt);
+    const aspectRatio = spanLFt / depthBFt;
+
+    const getAllow = (opt: (typeof DIAPHRAGM_OPTIONS)[number]) => {
+      const nom = governingSource === 'Wind' ? opt.nominalWindPlf : opt.nominalSeisPlf;
+      const div = governingSource === 'Wind' ? opts.windAsdFactor : opts.seismicAsdFactor;
+      return div > 0 ? (nom * Math.min(1, opts.sgFactor)) / div : 0;
+    };
+
+    let chosen =
+      (opts.scheduleIdOverride
+        ? DIAPHRAGM_OPTIONS.find((d) => d.id === opts.scheduleIdOverride)
+        : undefined) ??
+      DIAPHRAGM_OPTIONS.find(
+        (d) => getAllow(d) >= unitShearPlf && aspectRatio <= d.maxAspectRatio
+      ) ??
+      DIAPHRAGM_OPTIONS[DIAPHRAGM_OPTIONS.length - 1];
+
+    const allowablePlf = getAllow(chosen);
+    const dcRatio = allowablePlf > 0 ? unitShearPlf / allowablePlf : Infinity;
+    const aspectPass = aspectRatio <= chosen.maxAspectRatio;
+    const shearPass = unitShearPlf <= allowablePlf;
+
+    return {
+      direction,
+      spanLFt,
+      depthBFt,
+      aspectRatio,
+      windForceLb,
+      seismicForceLb,
+      governingSource,
+      governingForceLb,
+      unitShearPlf,
+      chordForceLb,
+      scheduleId: chosen.id,
+      scheduleLabel: chosen.label,
+      nailSpacing: chosen.spacing,
+      allowablePlf,
+      dcRatio,
+      aspectPass,
+      shearPass,
+      pass: aspectPass && shearPass,
+    };
+  };
+
+  // N-S load acts perpendicular to Lx (span = Lx, depth = Wy)
+  const transverse = evalDir('N-S (Transverse)', Lx, Wy);
+  // E-W load acts perpendicular to Wy (span = Wy, depth = Lx)
+  const longitudinal = evalDir('E-W (Longitudinal)', Wy, Lx);
+
+  const collectors: CollectorLineResult[] = opts.gridLines
+    .filter((g) => g.story === opts.story)
+    .map((g) => {
+      const windGov = g.windForceLb >= g.seismicForceLb;
+      const deliveredShearLb = Math.max(g.windForceLb, g.seismicForceLb);
+      const wallCapacityLb = windGov ? g.windCapLb : g.seismicCapLb;
+      // Simplified drag/collector demand check where delivered force exceeds wall capacity
+      const collectorForceLb = Math.max(0, deliveredShearLb - wallCapacityLb);
+      return {
+        gridName: g.name,
+        story: g.story,
+        deliveredShearLb,
+        wallCapacityLb,
+        collectorForceLb,
+      };
+    });
+
+  return {
+    story: opts.story,
+    transverse,
+    longitudinal,
+    collectors,
+  };
 }

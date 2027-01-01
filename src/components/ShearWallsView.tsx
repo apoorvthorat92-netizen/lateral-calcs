@@ -8,8 +8,10 @@ import {
   STORY_LEVEL_OPTIONS,
 } from '../lib/constants';
 import {
+  calcBoundaryPost,
   calcGridLine,
   calcLrp,
+  getFoundationCheck,
   type SeismicResult,
   type ShearCapacityTableResult,
 } from '../lib/calculations';
@@ -1257,23 +1259,42 @@ export function ShearWallsView({
                 </div>
               </div>
 
-              {activeResult.wallHoldDowns.length > 0 && (
+              {activeResult.wallHoldDowns.length > 0 && (() => {
+                const postCheck = calcBoundaryPost(
+                  activeResult.holdDown.compressionForceCLb,
+                  activeResult.holdDown.wallHeightFt || 9,
+                  caps.sgFactor >= 1.0,
+                  activeResult.holdDown.selectedModel
+                );
+                const fdnCheck = getFoundationCheck(activeResult.holdDown.selectedModel);
+                return (
                 <div className="kpi-strip">
-                  <div className="kpi-card">
-                    <div className="kpi-label">Boundary Post Compression (C)</div>
-                    <div className="kpi-value">{fmt(activeResult.holdDown.compressionForceCLb, 0)} lb</div>
-                    <div className="kpi-sub">Size end studs / post for C + gravity</div>
+                  <div className={`kpi-card ${postCheck.pass ? 'ok' : 'fail'}`}>
+                    <div className="kpi-label">Boundary Post ({fmt(activeResult.holdDown.compressionForceCLb, 0)} lb)</div>
+                    <div className="kpi-value" style={{ fontSize: '1.05rem' }}>{postCheck.label}</div>
+                    <div className="kpi-sub">
+                      Allow: {fmt(postCheck.allowableLb, 0)} lb (D/C {Number.isFinite(postCheck.dcRatio) ? postCheck.dcRatio.toFixed(2) : '∞'})
+                    </div>
                   </div>
                   <div className="kpi-card">
                     <div className="kpi-label">Sill Anchor Bolts ({activeResult.holdDown.anchorBoltSize})</div>
-                    <div className="kpi-value">
+                    <div className="kpi-value" style={{ fontSize: '1.05rem' }}>
                       {activeResult.holdDown.anchorBoltCount} min @ {fmt(activeResult.holdDown.anchorBoltSpacingFt, 1)}′ O.C.
                     </div>
                     <div className="kpi-sub">Max spacing {activeResult.holdDown.anchorBoltMaxFt}′ O.C.</div>
                   </div>
+                  <div className="kpi-card">
+                    <div className="kpi-label">Foundation / HDUE Embed</div>
+                    <div className="kpi-value" style={{ fontSize: '1.05rem' }}>
+                      {fdnCheck ? `${fdnCheck.embedIn}" embed · ${fdnCheck.edgeDistIn}" edge` : 'No HDUE req’d'}
+                    </div>
+                    <div className="kpi-sub">
+                      {fdnCheck ? `Min. ${fdnCheck.minFootingWidthIn}" stem/footing (f'c ≥ 2,500 psi)` : 'Verify slab/stem wall'}
+                    </div>
+                  </div>
                   <div className={`kpi-card ${activeResult.holdDown.driftPass ? 'ok' : 'fail'}`}>
                     <div className="kpi-label">Est. Governing Drift</div>
-                    <div className="kpi-value">
+                    <div className="kpi-value" style={{ fontSize: '1.05rem' }}>
                       {fmt(activeResult.holdDown.estDriftIn, 2)}&Prime; ({(activeResult.holdDown.driftRatio * 100).toFixed(2)}%)
                     </div>
                     <div className="kpi-sub">
@@ -1281,7 +1302,8 @@ export function ShearWallsView({
                     </div>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               <div
                 className={`hdu-callout ${
@@ -1694,7 +1716,7 @@ export function ShearWallsView({
         ) : <span />}
         {onNext && (
           <button type="button" className="btn btn-primary" onClick={onNext}>
-            Next: Export Preview <ArrowRight size={14} />
+            Next: Diaphragm &amp; Chords <ArrowRight size={14} />
           </button>
         )}
       </div>

@@ -2,12 +2,14 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { getDesignCriteria } from './constants';
 import {
+  calcBoundaryPost,
   calcGridLine,
   calcLrp,
   calcSeismicLoads,
   calcShearCapacities,
   calcWindPressure,
   computeAxisTributaries,
+  getFoundationCheck,
   type GridLineResult,
 } from './calculations';
 import type { GridLineItem, LateralProjectState } from './types';
@@ -607,8 +609,24 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
           `${fmt(res.holdDown.windUpliftLb, 0)} lb / ${fmt(res.holdDown.tensionAboveLb, 0)} lb`,
         ],
         ['Ref Length, L / ΣFull', `${fmt(res.holdDown.wallLengthRefFt, 1)} / ${fmt(res.holdDown.sumFullHeightFt, 1)} ft${res.holdDown.holdDownOffsetIn > 0 ? ` (arm ${fmt(res.holdDown.effectiveArmFt, 2)}′)` : ''}`, 'Governing Tension T', `${fmt(res.holdDown.tensionForceTLb, 0)} lb`],
-        ['Boundary Post Comp. C', `${fmt(res.holdDown.compressionForceCLb, 0)} lb`, 'Sill Anchor Bolts', `${res.holdDown.anchorBoltCount}× ${res.holdDown.anchorBoltSize} @ ${fmt(res.holdDown.anchorBoltSpacingFt, 1)}′ O.C. (max ${res.holdDown.anchorBoltMaxFt}′)`],
-        ['Est. Governing Drift', `${fmt(res.holdDown.estDriftIn, 2)}" (${(res.holdDown.driftRatio * 100).toFixed(2)}%) — ${res.holdDown.driftPass ? 'OK' : 'EXCEEDS 2%'}`, `Resisting Md (${res.holdDown.deadLoadFactor.toFixed(2)}D${res.holdDown.windUpliftLb > 0 ? ' − U' : ''})`, `${fmt(res.holdDown.resistingMomentMd, 0)} lb-ft`],
+        [
+          'Boundary Post / Stud Pack',
+          (() => {
+            const p = calcBoundaryPost(res.holdDown.compressionForceCLb, res.holdDown.wallHeightFt || 9, caps.sgFactor >= 1.0, res.holdDown.selectedModel);
+            return `${fmt(res.holdDown.compressionForceCLb, 0)} lb → ${p.label}`;
+          })(),
+          'Sill Anchor Bolts',
+          `${res.holdDown.anchorBoltCount}× ${res.holdDown.anchorBoltSize} @ ${fmt(res.holdDown.anchorBoltSpacingFt, 1)}′ O.C. (max ${res.holdDown.anchorBoltMaxFt}′)`,
+        ],
+        [
+          'Foundation / HDUE Embed',
+          (() => {
+            const f = getFoundationCheck(res.holdDown.selectedModel);
+            return f ? `${f.embedIn}" embed · ${f.edgeDistIn}" edge · min ${f.minFootingWidthIn}" footing` : 'No HDUE req’d';
+          })(),
+          'Est. Governing Drift',
+          `${fmt(res.holdDown.estDriftIn, 2)}" (${(res.holdDown.driftRatio * 100).toFixed(2)}%) — ${res.holdDown.driftPass ? 'OK' : 'EXCEEDS 2%'}`,
+        ],
         ['Overturning Mo = h·V', `${fmt(res.holdDown.overturningMomentMo, 0)} lb-ft`, 'Required Mr = Mo − Md', `${fmt(res.holdDown.requiredMomentMr, 0)} lb-ft`],
         ['Equation Basis', { content: res.holdDown.equationRef, colSpan: 3 }],
         ['Recommendation', { content: res.holdDown.callout, colSpan: 3 }],

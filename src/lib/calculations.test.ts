@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   calcAspectRatioFactor,
+  calcBoundaryPost,
+  calcDiaphragm,
   calcGridLine,
   calcLrp,
   calcPerforatedCo,
@@ -8,6 +10,7 @@ import {
   calcShearCapacities,
   calcWindPressure,
   computeAxisTributaries,
+  getFoundationCheck,
 } from './calculations';
 import { createDefaultState } from './constants';
 
@@ -452,5 +455,56 @@ describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
     expect(res.codeWarnings.some((w) => w.includes('2b/h stiffness weighting'))).toBe(true);
     const sumShare = res.wallHoldDowns.reduce((s, w) => s + w.shearShareLb, 0);
     expect(sumShare).toBeCloseTo(res.holdDown.totalGridShearLb, 4);
+  });
+
+  it('sizes boundary post stud pack respecting HDUE minimum post dimensions and NDS capacity', () => {
+    const light = calcBoundaryPost(2500, 9, false, 'HDUE3-SDS3');
+    expect(light.pass).toBe(true);
+    expect(light.widthIn).toBeGreaterThanOrEqual(3.0);
+    expect(light.allowableLb).toBeGreaterThanOrEqual(2500);
+
+    const heavy = calcBoundaryPost(12000, 9, false, 'HDUE17-SDS4.5');
+    expect(heavy.widthIn).toBeGreaterThanOrEqual(5.5);
+    expect(heavy.depthIn).toBeGreaterThanOrEqual(5.5);
+  });
+
+  it('returns HDUE foundation embedment and edge-distance reference values', () => {
+    expect(getFoundationCheck(null)).toBeNull();
+    const hd5 = getFoundationCheck('HDUE5-SDS3');
+    expect(hd5?.embedIn).toBe(8);
+    expect(hd5?.edgeDistIn).toBe(3);
+    expect(hd5?.minFootingWidthIn).toBe(6);
+
+    const hd13 = getFoundationCheck('HDUE13-SDS3.5');
+    expect(hd13?.embedIn).toBe(14);
+    expect(hd13?.minFootingWidthIn).toBe(12);
+  });
+
+  it('calculates flexible wood diaphragm unit shear, chord force, and collector shortfall', () => {
+    const d = calcDiaphragm({
+      story: 'First Story',
+      lengthFt: 40,
+      widthFt: 30,
+      storyHeightFt: 10,
+      windPressurePsf: 16,
+      seismicStoryShearLb: 5000,
+      sgFactor: 0.93,
+      windAsdFactor: 2.0,
+      seismicAsdFactor: 2.8,
+      gridLines: [
+        { name: 'GRID A', story: 'First Story', windForceLb: 4000, seismicForceLb: 2000, windCapLb: 5500, seismicCapLb: 3000 },
+        { name: 'GRID B', story: 'First Story', windForceLb: 4000, seismicForceLb: 2000, windCapLb: 3200, seismicCapLb: 3000 },
+      ],
+    });
+    // N-S wind: 16 * 10 * 40 = 6400 lb > 5000 lb seismic
+    expect(d.transverse.governingSource).toBe('Wind');
+    expect(d.transverse.governingForceLb).toBeCloseTo(6400, 2);
+    expect(d.transverse.unitShearPlf).toBeCloseTo(6400 / (2 * 30), 2);
+    expect(d.transverse.chordForceLb).toBeCloseTo((6400 * 40) / (8 * 30), 2);
+    expect(d.transverse.pass).toBe(true);
+
+    // Collectors: GRID A has surplus (0 drag), GRID B has 800 lb shortfall
+    expect(d.collectors[0].collectorForceLb).toBe(0);
+    expect(d.collectors[1].collectorForceLb).toBeCloseTo(800, 2);
   });
 });

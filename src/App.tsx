@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Compass,
   FileDown,
   FilePlus2,
   FolderCog,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { CapacitiesView } from './components/CapacitiesView';
+import { DiaphragmView } from './components/DiaphragmView';
 import { ExportView } from './components/ExportView';
 import { LoadsView } from './components/LoadsView';
 import { ProjectSetupView } from './components/ProjectSetupView';
@@ -44,7 +46,7 @@ import {
 } from './lib/storage';
 import type { LateralProjectState } from './lib/types';
 
-type TabKey = 'setup' | 'loads' | 'walls' | 'capacities' | 'export';
+type TabKey = 'setup' | 'loads' | 'walls' | 'diaphragm' | 'capacities' | 'export';
 type StateUpdater = LateralProjectState | ((prev: LateralProjectState) => LateralProjectState);
 
 const MAX_UNDO = 25;
@@ -286,12 +288,21 @@ export function App() {
             </button>
             <button
               type="button"
+              id="tab-diaphragm"
+              className={`sidebar-btn ${activeTab === 'diaphragm' ? 'active' : ''}`}
+              onClick={() => goTab('diaphragm')}
+            >
+              <Compass size={17} />
+              <span>4. Diaphragm &amp; Chords</span>
+            </button>
+            <button
+              type="button"
               id="tab-capacities"
               className={`sidebar-btn ${activeTab === 'capacities' ? 'active' : ''}`}
               onClick={() => goTab('capacities')}
             >
               <Table2 size={17} />
-              <span>4. Shear Capacities</span>
+              <span>5. Shear Capacities</span>
             </button>
             <button
               type="button"
@@ -422,7 +433,18 @@ export function App() {
               caps={caps}
               onChange={setState}
               onBack={() => setActiveTab('loads')}
-              onNext={() => setActiveTab('export')}
+              onNext={() => setActiveTab('diaphragm')}
+            />
+          )}
+
+          {activeTab === 'diaphragm' && (
+            <DiaphragmView
+              state={state}
+              windResult={windResult}
+              seismicResult={seismicResult}
+              caps={caps}
+              onBack={() => setActiveTab('walls')}
+              onNext={() => setActiveTab('capacities')}
             />
           )}
 

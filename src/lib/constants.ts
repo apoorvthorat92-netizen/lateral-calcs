@@ -259,6 +259,11 @@ export interface HoldDownOption {
   replaces: string;
   anchorBolt: string;
   minPost: string;
+  minPostWidthIn: number;
+  minPostDepthIn: number;
+  embedIn: number;
+  edgeDistIn: number;
+  minFootingWidthIn: number;
   dfSpLb: number;
   spfHfLb: number;
   capacityLb: number; // SPF/HF conservative baseline
@@ -271,6 +276,11 @@ export const HOLD_DOWN_OPTIONS: readonly HoldDownOption[] = [
     replaces: 'HDU2',
     anchorBolt: '5/8"',
     minPost: '3 × 3-1/2"',
+    minPostWidthIn: 3.0,
+    minPostDepthIn: 3.5,
+    embedIn: 6,
+    edgeDistIn: 3,
+    minFootingWidthIn: 6,
     dfSpLb: 3790,
     spfHfLb: 3340,
     capacityLb: 3340,
@@ -281,6 +291,11 @@ export const HOLD_DOWN_OPTIONS: readonly HoldDownOption[] = [
     replaces: 'HDU4',
     anchorBolt: '5/8"',
     minPost: '3 × 3-1/2"',
+    minPostWidthIn: 3.0,
+    minPostDepthIn: 3.5,
+    embedIn: 8,
+    edgeDistIn: 3,
+    minFootingWidthIn: 6,
     dfSpLb: 5375,
     spfHfLb: 4700,
     capacityLb: 4700,
@@ -291,6 +306,11 @@ export const HOLD_DOWN_OPTIONS: readonly HoldDownOption[] = [
     replaces: 'HDU5 / HDU8',
     anchorBolt: '5/8"',
     minPost: '3 × 3-1/2"',
+    minPostWidthIn: 3.0,
+    minPostDepthIn: 3.5,
+    embedIn: 10,
+    edgeDistIn: 3.75,
+    minFootingWidthIn: 8,
     dfSpLb: 7015,
     spfHfLb: 6030,
     capacityLb: 6030,
@@ -301,6 +321,11 @@ export const HOLD_DOWN_OPTIONS: readonly HoldDownOption[] = [
     replaces: 'HDU8',
     anchorBolt: '7/8"',
     minPost: '4-1/2 × 3-1/2"',
+    minPostWidthIn: 4.5,
+    minPostDepthIn: 3.5,
+    embedIn: 12,
+    edgeDistIn: 4.5,
+    minFootingWidthIn: 10,
     dfSpLb: 9390,
     spfHfLb: 7995,
     capacityLb: 7995,
@@ -311,6 +336,11 @@ export const HOLD_DOWN_OPTIONS: readonly HoldDownOption[] = [
     replaces: 'HDU11',
     anchorBolt: '1"',
     minPost: '5-1/2 × 3-1/2"',
+    minPostWidthIn: 5.5,
+    minPostDepthIn: 3.5,
+    embedIn: 14,
+    edgeDistIn: 5.25,
+    minFootingWidthIn: 12,
     dfSpLb: 11900,
     spfHfLb: 10215,
     capacityLb: 10215,
@@ -321,10 +351,96 @@ export const HOLD_DOWN_OPTIONS: readonly HoldDownOption[] = [
     replaces: 'HDU14',
     anchorBolt: '1"',
     minPost: '5-1/2 × 5-1/2"',
+    minPostWidthIn: 5.5,
+    minPostDepthIn: 5.5,
+    embedIn: 16,
+    edgeDistIn: 6,
+    minFootingWidthIn: 12,
     dfSpLb: 17685,
     spfHfLb: 14775,
     capacityLb: 14775,
     callout: 'Use Simpson HDUE17-SDS4.5 with 1" anchor bolt min. (5-1/2 × 5-1/2" post).',
+  },
+] as const;
+
+export interface BoundaryPostOption {
+  label: string;
+  widthIn: number; // along wall length (b)
+  depthIn: number; // wall thickness (d_perp, out-of-plane buckling)
+  areaIn2: number;
+}
+
+export const BOUNDARY_POST_OPTIONS: readonly BoundaryPostOption[] = [
+  { label: '2-2×4 (3.0" × 3.5")', widthIn: 3.0, depthIn: 3.5, areaIn2: 10.5 },
+  { label: '4×4 (3.5" × 3.5")', widthIn: 3.5, depthIn: 3.5, areaIn2: 12.25 },
+  { label: '3-2×4 (4.5" × 3.5")', widthIn: 4.5, depthIn: 3.5, areaIn2: 15.75 },
+  { label: '4-2×4 (6.0" × 3.5")', widthIn: 6.0, depthIn: 3.5, areaIn2: 21.0 },
+  { label: '4×6 (3.5" × 5.5")', widthIn: 3.5, depthIn: 5.5, areaIn2: 19.25 },
+  { label: '6×6 (5.5" × 5.5")', widthIn: 5.5, depthIn: 5.5, areaIn2: 30.25 },
+] as const;
+
+// AWC SDPWS Table 4.2A / 4.2C Representative Wood Diaphragm Capacities (nominal plf, 2x framing, Rated Sheathing)
+export interface DiaphragmScheduleOption {
+  id: string;
+  label: string;
+  blocked: boolean;
+  nail: string;
+  spacing: string;
+  nominalSeisPlf: number; // divided by 2.8 for ASD
+  nominalWindPlf: number; // divided by 2.0 for ASD
+  maxAspectRatio: number;
+}
+
+export const DIAPHRAGM_OPTIONS: readonly DiaphragmScheduleOption[] = [
+  {
+    id: 'unblk-8d-6',
+    label: 'Unblocked 7/16"–15/32" WSP, 8d @ 6"/12"',
+    blocked: false,
+    nail: '8d common',
+    spacing: '6" edge / 12" field (Unblocked)',
+    nominalSeisPlf: 480,
+    nominalWindPlf: 480,
+    maxAspectRatio: 2.0,
+  },
+  {
+    id: 'blk-8d-6',
+    label: 'Blocked 15/32" WSP, 8d @ 6"/12"',
+    blocked: true,
+    nail: '8d common',
+    spacing: '6" boundary & edge / 12" field',
+    nominalSeisPlf: 540,
+    nominalWindPlf: 540,
+    maxAspectRatio: 3.5,
+  },
+  {
+    id: 'blk-8d-4',
+    label: 'Blocked 15/32" WSP, 8d @ 4"/12"',
+    blocked: true,
+    nail: '8d common',
+    spacing: '4" boundary & edge / 12" field',
+    nominalSeisPlf: 720,
+    nominalWindPlf: 720,
+    maxAspectRatio: 3.5,
+  },
+  {
+    id: 'blk-8d-2.5',
+    label: 'Blocked 15/32" WSP, 8d @ 2-1/2"/12"',
+    blocked: true,
+    nail: '8d common',
+    spacing: '2-1/2" boundary & edge / 12" field',
+    nominalSeisPlf: 1060,
+    nominalWindPlf: 1060,
+    maxAspectRatio: 3.5,
+  },
+  {
+    id: 'blk-10d-2',
+    label: 'Blocked 19/32" WSP, 10d @ 2"/12" (3× framing)',
+    blocked: true,
+    nail: '10d common',
+    spacing: '2" boundary & edge / 12" field',
+    nominalSeisPlf: 1640,
+    nominalWindPlf: 1640,
+    maxAspectRatio: 3.5,
   },
 ] as const;
 
