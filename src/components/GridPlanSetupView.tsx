@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ArrowRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import {
   calcGridLine,
   computeAxisTributaries,
+  syncGridLinesWithPlan,
   type SeismicResult,
   type ShearCapacityTableResult,
 } from '../lib/calculations';
@@ -19,7 +20,6 @@ interface GridPlanSetupViewProps {
   caps: ShearCapacityTableResult;
   onSelectLevel: (level: StoryLevel) => void;
   onOpenGrid: (tag: string, axis: 'H' | 'V', tribWidthFt: number, totalSpanFt: number) => void;
-  onSyncTributaries: () => void;
   onChange: (updater: (prev: LateralProjectState) => LateralProjectState) => void;
 }
 
@@ -37,7 +37,6 @@ export function GridPlanSetupView({
   caps,
   onSelectLevel,
   onOpenGrid,
-  onSyncTributaries,
   onChange,
 }: GridPlanSetupViewProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
@@ -68,13 +67,21 @@ export function GridPlanSetupView({
     id: string,
     patch: Partial<GridAxisDef>
   ) => {
-    onChange((prev) => ({
-      ...prev,
-      gridPlan: {
+    onChange((prev) => {
+      const nextPlan = {
         ...prev.gridPlan,
         [axisKey]: prev.gridPlan[axisKey].map((a) => (a.id === id ? { ...a, ...patch } : a)),
-      },
-    }));
+      };
+      return {
+        ...prev,
+        gridPlan: nextPlan,
+        gridLines: syncGridLinesWithPlan(
+          nextPlan.horizontalGrids,
+          nextPlan.verticalGrids,
+          prev.gridLines
+        ),
+      };
+    });
   };
 
   const addAxis = (axisKey: 'horizontalGrids' | 'verticalGrids') => {
@@ -96,9 +103,15 @@ export function GridPlanSetupView({
           : item
       );
       next.push({ id: createId(axisKey === 'horizontalGrids' ? 'hg' : 'vg'), label, spacingToNextFt: 0 });
+      const nextPlan = { ...prev.gridPlan, [axisKey]: next };
       return {
         ...prev,
-        gridPlan: { ...prev.gridPlan, [axisKey]: next },
+        gridPlan: nextPlan,
+        gridLines: syncGridLinesWithPlan(
+          nextPlan.horizontalGrids,
+          nextPlan.verticalGrids,
+          prev.gridLines
+        ),
       };
     });
   };
@@ -106,12 +119,18 @@ export function GridPlanSetupView({
   const deleteAxis = (axisKey: 'horizontalGrids' | 'verticalGrids', id: string) => {
     onChange((prev) => {
       if (prev.gridPlan[axisKey].length <= 2) return prev;
+      const nextPlan = {
+        ...prev.gridPlan,
+        [axisKey]: prev.gridPlan[axisKey].filter((a) => a.id !== id),
+      };
       return {
         ...prev,
-        gridPlan: {
-          ...prev.gridPlan,
-          [axisKey]: prev.gridPlan[axisKey].filter((a) => a.id !== id),
-        },
+        gridPlan: nextPlan,
+        gridLines: syncGridLinesWithPlan(
+          nextPlan.horizontalGrids,
+          nextPlan.verticalGrids,
+          prev.gridLines
+        ),
       };
     });
   };
@@ -143,11 +162,7 @@ export function GridPlanSetupView({
               shear walls and HDUE hold-downs.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onSyncTributaries}>
-              <RefreshCw size={14} /> Sync Tributaries
-            </button>
-          </div>
+          <span className="status-badge ok">Auto-Synced</span>
         </div>
 
         <div className="panel-body">

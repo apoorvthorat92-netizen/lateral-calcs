@@ -786,3 +786,44 @@ export function computeAxisTributaries(axes: GridAxisDef[]): AxisSummary {
 
   return { totalSpanFt: pos, items };
 }
+
+function extractTagForSync(name: string): string {
+  const m = name.match(/\bGRID\s+([A-Z0-9]+)\b/i);
+  if (m) return m[1].toUpperCase();
+  const parts = name.trim().split(/\s+/);
+  const last = parts[parts.length - 1] ?? '';
+  if (/^[A-Z0-9]{1,3}$/i.test(last)) return last.toUpperCase();
+  return '';
+}
+
+export function syncGridLinesWithPlan(
+  horizontalGrids: GridAxisDef[],
+  verticalGrids: GridAxisDef[],
+  gridLines: GridLineItem[]
+): GridLineItem[] {
+  const hSum = computeAxisTributaries(horizontalGrids);
+  const vSum = computeAxisTributaries(verticalGrids);
+
+  return gridLines.map((gl) => {
+    const tag = extractTagForSync(gl.name);
+    const hMatch = hSum.items.find((x) => x.label.trim().toUpperCase() === tag);
+    if (hMatch) {
+      return {
+        ...gl,
+        windWidth1Ft: Number(hMatch.tributaryWidthFt.toFixed(2)),
+        seismicTribWidthFt: Number(hMatch.tributaryWidthFt.toFixed(2)),
+        totalBuildingWidthFt: Number(hSum.totalSpanFt.toFixed(2)) || gl.totalBuildingWidthFt,
+      };
+    }
+    const vMatch = vSum.items.find((x) => x.label.trim().toUpperCase() === tag);
+    if (vMatch) {
+      return {
+        ...gl,
+        windWidth1Ft: Number(vMatch.tributaryWidthFt.toFixed(2)),
+        seismicTribWidthFt: Number(vMatch.tributaryWidthFt.toFixed(2)),
+        totalBuildingWidthFt: Number(vSum.totalSpanFt.toFixed(2)) || gl.totalBuildingWidthFt,
+      };
+    }
+    return gl;
+  });
+}

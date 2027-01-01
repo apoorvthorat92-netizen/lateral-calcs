@@ -7,7 +7,6 @@ import {
 import {
   calcGridLine,
   calcLrp,
-  computeAxisTributaries,
   type SeismicResult,
   type ShearCapacityTableResult,
 } from '../lib/calculations';
@@ -114,36 +113,6 @@ export function ShearWallsView({
     onChange((prev) => ({ ...prev, gridLines: [...prev.gridLines, newGl] }));
     setSelectedId(newId);
     setSubView('design');
-  };
-
-  const handleSyncTributaries = () => {
-    const hSum = computeAxisTributaries(state.gridPlan.horizontalGrids);
-    const vSum = computeAxisTributaries(state.gridPlan.verticalGrids);
-    onChange((prev) => ({
-      ...prev,
-      gridLines: prev.gridLines.map((gl) => {
-        const tag = extractGridTag(gl.name);
-        const hMatch = hSum.items.find((x) => x.label.trim().toUpperCase() === tag);
-        if (hMatch) {
-          return {
-            ...gl,
-            windWidth1Ft: Number(hMatch.tributaryWidthFt.toFixed(2)),
-            seismicTribWidthFt: Number(hMatch.tributaryWidthFt.toFixed(2)),
-            totalBuildingWidthFt: Number(hSum.totalSpanFt.toFixed(2)) || gl.totalBuildingWidthFt,
-          };
-        }
-        const vMatch = vSum.items.find((x) => x.label.trim().toUpperCase() === tag);
-        if (vMatch) {
-          return {
-            ...gl,
-            windWidth1Ft: Number(vMatch.tributaryWidthFt.toFixed(2)),
-            seismicTribWidthFt: Number(vMatch.tributaryWidthFt.toFixed(2)),
-            totalBuildingWidthFt: Number(vSum.totalSpanFt.toFixed(2)) || gl.totalBuildingWidthFt,
-          };
-        }
-        return gl;
-      }),
-    }));
   };
 
   const updateGridLine = (id: string, fn: (g: GridLineItem) => GridLineItem) => {
@@ -286,7 +255,6 @@ export function ShearWallsView({
           setSelectedId(firstOnLevel?.id ?? '');
         }}
         onOpenGrid={handleOpenGrid}
-        onSyncTributaries={handleSyncTributaries}
         onChange={onChange}
       />
     );
