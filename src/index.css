@@ -197,9 +197,9 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 
 .app-main {
   width: 100%;
-  max-width: 1280px;
+  max-width: 1680px;
   margin: 0 auto;
-  padding: 24px 28px 56px;
+  padding: 24px 36px 56px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -318,8 +318,9 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 
 .compact-input {
   width: 100%;
-  min-width: 66px;
-  padding: 5px 7px;
+  min-width: 68px;
+  max-width: 108px;
+  padding: 6px 8px;
   border: 1px solid var(--border-strong);
   border-radius: 5px;
   background: var(--surface);
@@ -328,7 +329,7 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   text-align: right;
 }
 .compact-select {
-  padding: 5px 6px;
+  padding: 6px 8px;
   border: 1px solid var(--border-strong);
   border-radius: 5px;
   background: var(--surface);
@@ -461,12 +462,12 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   text-transform: uppercase;
   letter-spacing: 0.03em;
   text-align: left;
-  padding: 9px 10px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 .data-table td {
-  padding: 7px 10px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
@@ -572,8 +573,8 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 /* Live SVG Grid Plan + Elevation Schematic pair */
 .diagram-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(320px, 460px) minmax(0, 1fr);
+  gap: 16px;
   align-items: stretch;
 }
 @media (max-width: 960px) {
