@@ -409,7 +409,11 @@ export interface WallHoldDownResult {
   wallHeightFt: number;
   effectiveFullHeightFt: number;
   coFactor: number | null;
+  deadLoadPlf: number;
   deadLoadWLb: number;
+  windUpliftPlf: number;
+  windUpliftLb: number;
+  netResistingCreditLb: number;
   overturningMomentMo: number;
   resistingMomentMd: number;
   requiredMomentMr: number;
@@ -429,7 +433,10 @@ export interface HoldDownResult {
   wallHeightFt: number;
   sumFullHeightFt: number;
   coFactor: number | null;
+  deadLoadPlf: number;
   deadLoadWLb: number;
+  windUpliftPlf: number;
+  windUpliftLb: number;
   shearForceVLb: number;
   overturningMomentMo: number;
   resistingMomentMd: number;
@@ -661,14 +668,17 @@ export function calcGridLine(
     const shearShareLb = totalGridShearLb * share;
     const wallLengthRefFt = Math.max(0, w.perfLengthFt);
     const effectiveFullHeightFt = Math.min(wallLengthRefFt, Math.max(0, w.fullHeightLengthFt));
-    const deadLoadWLb = 15 * 5 * effectiveFullHeightFt;
+    const deadLoadPlf = Math.max(0, w.deadLoadPlf ?? 0);
+    const windUpliftPlf = Math.max(0, w.windUpliftPlf ?? 0);
+    const deadLoadWLb = deadLoadPlf * effectiveFullHeightFt;
+    const windUpliftLb = windGoverns ? windUpliftPlf * effectiveFullHeightFt : 0;
     const overturningMomentMo = w.wallHeightFt * shearShareLb;
-    // SDPWS §4.3.6.4.2 Eq. 4.3-8: T = V_i * h_i / (Co_i * sum(Li)) - gamma_D * W_i / 2
+    // SDPWS §4.3.6.4.2 Eq. 4.3-8: T = V_i * h_i / (Co_i * sum(Li)) - (gamma_D * W_i - W_uplift) / 2
     const effectiveDenom = w.coFactor * effectiveFullHeightFt;
     const grossTensionLb = effectiveDenom > 0 ? overturningMomentMo / effectiveDenom : 0;
-    const resistingCreditLb = (deadLoadFactor * deadLoadWLb) / 2;
-    const tensionForceTLb = Math.max(0, grossTensionLb - resistingCreditLb);
-    const resistingMomentMd = resistingCreditLb * wallLengthRefFt;
+    const netResistingCreditLb = (deadLoadFactor * deadLoadWLb - windUpliftLb) / 2;
+    const tensionForceTLb = Math.max(0, grossTensionLb - netResistingCreditLb);
+    const resistingMomentMd = netResistingCreditLb * wallLengthRefFt;
     const requiredMomentMr = overturningMomentMo - resistingMomentMd;
     const tie = selectTie(tensionForceTLb);
 
@@ -684,7 +694,11 @@ export function calcGridLine(
       wallHeightFt: w.wallHeightFt,
       effectiveFullHeightFt,
       coFactor: w.coFactor,
+      deadLoadPlf,
       deadLoadWLb,
+      windUpliftPlf,
+      windUpliftLb,
+      netResistingCreditLb,
       overturningMomentMo,
       resistingMomentMd,
       requiredMomentMr,
@@ -697,10 +711,14 @@ export function calcGridLine(
     const share = getShare(windGoverns ? w.windCapLb : w.seismicCapLb, w.lengthFt);
     const shearShareLb = totalGridShearLb * share;
     const wallLengthRefFt = Math.max(0, w.lengthFt);
-    const deadLoadWLb = 15 * 5 * wallLengthRefFt;
+    const deadLoadPlf = Math.max(0, w.deadLoadPlf ?? 0);
+    const windUpliftPlf = Math.max(0, w.windUpliftPlf ?? 0);
+    const deadLoadWLb = deadLoadPlf * wallLengthRefFt;
+    const windUpliftLb = windGoverns ? windUpliftPlf * wallLengthRefFt : 0;
     const overturningMomentMo = w.heightFt * shearShareLb;
-    // SDPWS §4.3.6.1.2 Eq. 4.3-7: T = (V_j * h_j - gamma_D * W_j * b_j / 2) / b_j
-    const resistingMomentMd = (deadLoadFactor * deadLoadWLb * wallLengthRefFt) / 2;
+    // SDPWS §4.3.6.1.2 Eq. 4.3-7: T = (V_j * h_j - (gamma_D * W_j - W_uplift) * b_j / 2) / b_j
+    const netResistingCreditLb = (deadLoadFactor * deadLoadWLb - windUpliftLb) / 2;
+    const resistingMomentMd = netResistingCreditLb * wallLengthRefFt;
     const requiredMomentMr = overturningMomentMo - resistingMomentMd;
     const tensionForceTLb =
       requiredMomentMr > 0 && wallLengthRefFt > 0 ? requiredMomentMr / wallLengthRefFt : 0;
@@ -718,7 +736,11 @@ export function calcGridLine(
       wallHeightFt: w.heightFt,
       effectiveFullHeightFt: wallLengthRefFt,
       coFactor: null,
+      deadLoadPlf,
       deadLoadWLb,
+      windUpliftPlf,
+      windUpliftLb,
+      netResistingCreditLb,
       overturningMomentMo,
       resistingMomentMd,
       requiredMomentMr,
@@ -753,7 +775,10 @@ export function calcGridLine(
         wallHeightFt: governingWall.wallHeightFt,
         sumFullHeightFt: governingWall.effectiveFullHeightFt,
         coFactor: governingWall.coFactor,
+        deadLoadPlf: governingWall.deadLoadPlf,
         deadLoadWLb: governingWall.deadLoadWLb,
+        windUpliftPlf: governingWall.windUpliftPlf,
+        windUpliftLb: governingWall.windUpliftLb,
         shearForceVLb: governingWall.shearShareLb,
         overturningMomentMo: governingWall.overturningMomentMo,
         resistingMomentMd: governingWall.resistingMomentMd,
@@ -773,7 +798,10 @@ export function calcGridLine(
         wallHeightFt: 0,
         sumFullHeightFt: 0,
         coFactor: null,
+        deadLoadPlf: 0,
         deadLoadWLb: 0,
+        windUpliftPlf: 0,
+        windUpliftLb: 0,
         shearForceVLb: 0,
         overturningMomentMo: 0,
         resistingMomentMd: 0,
@@ -796,6 +824,15 @@ export function calcGridLine(
   const usesUnblocked = allRows.some((w) => w.swCode === 'SW0');
   const highSeisShear = allRows.some((w) => w.baseSeismicPlf > 350);
 
+  if (windGoverns) {
+    wallHoldDowns.forEach((wh) => {
+      if (wh.windUpliftLb > wh.deadLoadFactor * wh.deadLoadWLb) {
+        codeWarnings.push(
+          `Wall ${wh.label}: Concurrent ASD wind uplift (${Math.round(wh.windUpliftLb)} lb) exceeds factored dead load (${Math.round(wh.deadLoadFactor * wh.deadLoadWLb)} lb) — net uplift tension is added to the hold-down.`
+        );
+      }
+    });
+  }
   if (effectiveMethod === 'MIXED') {
     codeWarnings.push(
       `${sdpwsLabel} §4.3.3.4 / §4.3.4: Combined perforated and segmented walls share this grid line. Shear is distributed proportionally to wall capacity — verify collector/drag-strut continuity and diaphragm transfer between walls.`

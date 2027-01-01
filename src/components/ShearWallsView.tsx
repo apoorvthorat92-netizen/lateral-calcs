@@ -1059,7 +1059,7 @@ export function ShearWallsView({
                 {activeResult.holdDown.callout}
               </div>
 
-              {activeResult.wallHoldDowns.length > 1 && (
+              {activeResult.wallHoldDowns.length > 0 && (
                 <div className="table-wrap">
                   <table className="data-table">
                     <thead>
@@ -1067,8 +1067,14 @@ export function ShearWallsView({
                         <th>Wall</th>
                         <th>Type</th>
                         <th>SW</th>
-                        <th className="num">Shear Share (lb)</th>
-                        <th className="num">Dead Load (lb)</th>
+                        <th className="num">Shear (lb)</th>
+                        <th className="num" title="Permanent dead load bearing on wall (do not include live or snow loads)">
+                          DL (plf)
+                        </th>
+                        <th className="num" title="Concurrent ASD roof wind uplift (0.6W) deducted when wind governs">
+                          ASD Uplift (plf)
+                        </th>
+                        <th className="num">DL W (lb)</th>
                         <th className="num">Tension (lb)</th>
                         <th>Selected Tie</th>
                         <th className="num">Capacity (lb)</th>
@@ -1077,8 +1083,29 @@ export function ShearWallsView({
                     </thead>
                     <tbody>
                       {activeResult.wallHoldDowns.map((wh) => {
-                        const isGov = wh.label === activeResult.holdDown.governingLabel && !wh.notRequired;
+                        const isGov =
+                          activeResult.wallHoldDowns.length > 1 &&
+                          wh.label === activeResult.holdDown.governingLabel &&
+                          !wh.notRequired;
                         const ok = wh.notRequired || wh.selectedModel !== null;
+                        const rawId = wh.wallKey.replace(/^(perf|seg)-/, '');
+                        const updateWallLoad = (patch: { deadLoadPlf?: number; windUpliftPlf?: number }) => {
+                          updateGridLine(activeGl.id, (g) =>
+                            wh.wallType === 'PERF'
+                              ? {
+                                  ...g,
+                                  perfWalls: g.perfWalls.map((w) =>
+                                    w.id === rawId ? { ...w, ...patch } : w
+                                  ),
+                                }
+                              : {
+                                  ...g,
+                                  segWalls: g.segWalls.map((w) =>
+                                    w.id === rawId ? { ...w, ...patch } : w
+                                  ),
+                                }
+                          );
+                        };
                         return (
                           <tr key={wh.wallKey}>
                             <td>
@@ -1089,6 +1116,36 @@ export function ShearWallsView({
                             <td>{wh.wallType === 'PERF' ? 'Perforated' : 'Segmented'}</td>
                             <td>{wh.swCode}</td>
                             <td className="num">{fmt(wh.shearShareLb, 0)}</td>
+                            <td className="num" style={{ width: 96 }}>
+                              <input
+                                type="number"
+                                min={0}
+                                step={10}
+                                className="compact-input"
+                                aria-label={`Permanent dead load plf for ${wh.label}`}
+                                value={wh.deadLoadPlf}
+                                onChange={(e) =>
+                                  updateWallLoad({
+                                    deadLoadPlf: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="num" style={{ width: 108 }}>
+                              <input
+                                type="number"
+                                min={0}
+                                step={10}
+                                className="compact-input"
+                                aria-label={`Concurrent ASD wind uplift plf for ${wh.label}`}
+                                value={wh.windUpliftPlf}
+                                onChange={(e) =>
+                                  updateWallLoad({
+                                    windUpliftPlf: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                              />
+                            </td>
                             <td className="num">{fmt(wh.deadLoadWLb, 0)}</td>
                             <td className="num">
                               <strong>{fmt(wh.tensionForceTLb, 0)}</strong>

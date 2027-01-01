@@ -100,6 +100,8 @@ export interface PerfWallRow {
   shortestSegFt: number;
   wallHeightFt: number;
   openingHeightFt: number;
+  deadLoadPlf?: number; // Permanent dead load bearing on wall (default 0 plf conservative)
+  windUpliftPlf?: number; // Concurrent ASD roof wind uplift (0.6W, plf) deducted when wind governs
 }
 
 export interface SegWallRow {
@@ -107,6 +109,8 @@ export interface SegWallRow {
   swCode: ShearWallCode;
   lengthFt: number;
   heightFt: number;
+  deadLoadPlf?: number; // Permanent dead load bearing on wall (default 0 plf conservative)
+  windUpliftPlf?: number; // Concurrent ASD roof wind uplift (0.6W, plf) deducted when wind governs
 }
 
 export interface GridLineItem {

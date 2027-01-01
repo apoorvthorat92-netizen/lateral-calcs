@@ -161,7 +161,10 @@ describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
     const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
     const dfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.5 });
 
-    const gl = state.gridLines[0];
+    const gl = {
+      ...state.gridLines[0],
+      perfWalls: [{ ...state.gridLines[0].perfWalls[0], deadLoadPlf: 75 }],
+    };
     const hfRes = calcGridLine(gl, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
     expect(hfRes.holdDown.selectedModel?.startsWith('HDUE')).toBe(true);
     expect(hfRes.holdDown.selectedModel).toBe('HDUE5-SDS3');
@@ -290,5 +293,49 @@ describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
     expect(res.wallHoldDowns).toHaveLength(0);
     expect(res.holdDown.notRequired).toBe(true);
     expect(res.windCapacityLb).toBe(0);
+  });
+
+  it('defaults vertical dead load to 0 plf (conservative), applies user deadLoadPlf, and deducts ASD windUpliftPlf only when wind governs', () => {
+    const state = createDefaultState();
+    const seis = calcSeismicLoads(state.seismic, 'ASCE_7_16');
+    const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
+
+    const baseSeg = {
+      ...state.gridLines[0],
+      overturningSource: 'Wind' as const,
+      perfWalls: [],
+      segWalls: [{ id: 's1', swCode: 'SW1' as const, lengthFt: 10, heightFt: 9 }],
+    };
+
+    // Default 0 plf => no DL credit
+    const res0 = calcGridLine(baseSeg, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(res0.holdDown.deadLoadPlf).toBe(0);
+    expect(res0.holdDown.deadLoadWLb).toBe(0);
+    expect(res0.holdDown.resistingMomentMd).toBe(0);
+
+    // 250 plf permanent DL reduces tension by 0.6 * 250 * 10 / 2 = 750 lb
+    const withDl = {
+      ...baseSeg,
+      segWalls: [{ ...baseSeg.segWalls[0], deadLoadPlf: 250 }],
+    };
+    const resDl = calcGridLine(withDl, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(resDl.holdDown.deadLoadWLb).toBe(2500);
+    expect(resDl.holdDown.tensionForceTLb).toBeCloseTo(res0.holdDown.tensionForceTLb - 750, 4);
+
+    // 200 plf ASD wind uplift exceeds 0.6*250=150 plf => adds net uplift (200 - 150)*10/2 = 250 lb above 0 plf baseline
+    const withUplift = {
+      ...baseSeg,
+      segWalls: [{ ...baseSeg.segWalls[0], deadLoadPlf: 250, windUpliftPlf: 200 }],
+    };
+    const resUp = calcGridLine(withUplift, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(resUp.holdDown.windUpliftLb).toBe(2000);
+    expect(resUp.holdDown.tensionForceTLb).toBeCloseTo(res0.holdDown.tensionForceTLb + 250, 4);
+    expect(resUp.codeWarnings.some((w) => w.includes('net uplift tension'))).toBe(true);
+
+    // Under seismic governing, wind uplift is NOT applied
+    const seisUp = { ...withUplift, overturningSource: 'Seismic' as const };
+    const resSeis = calcGridLine(seisUp, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(resSeis.holdDown.windUpliftLb).toBe(0);
+    expect(resSeis.codeWarnings.some((w) => w.includes('net uplift tension'))).toBe(false);
   });
 });
