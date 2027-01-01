@@ -11,6 +11,7 @@ import {
   type ShearCapacityTableResult,
 } from '../lib/calculations';
 import { createId } from '../lib/storage';
+import { extractGridTag, GridPlanDiagram } from './GridPlanDiagram';
 import { GridWallDiagram } from './GridWallDiagram';
 import type {
   GridLineItem,
@@ -75,10 +76,19 @@ export function ShearWallsView({
         : activeLevel === 'Second Story'
           ? '2ND FLOOR'
           : '3RD FLOOR';
-    const nextNum = levelGridLines.length + 1;
+    const usedTags = new Set(levelGridLines.map((g) => extractGridTag(g.name)));
+    let nextTag = '';
+    if (method === 'PERF') {
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      nextTag = Array.from(letters).find((ch) => !usedTags.has(ch)) ?? `A${levelGridLines.length + 1}`;
+    } else {
+      let n = 1;
+      while (usedTags.has(String(n))) n++;
+      nextTag = String(n);
+    }
     const newGl: GridLineItem = {
       id: newId,
-      name: `${levelPrefix} GRID ${nextNum}`,
+      name: `${levelPrefix} GRID ${nextTag}`,
       method,
       story: activeLevel,
       windHeight1Ft: 14,
@@ -342,8 +352,18 @@ export function ShearWallsView({
           </div>
 
           <div className="panel-body">
-            {/* Live Grid Wall Elevation Mimic */}
-            <GridWallDiagram gridLine={activeGl} result={activeResult} />
+            {/* Live Grid Line Plan (Left) + Elevation Schematic (Right) */}
+            <div className="diagram-grid">
+              <GridPlanDiagram
+                levelName={activeLevel}
+                levelGridLines={levelGridLines}
+                activeGridId={activeGl.id}
+                buildingLengthFt={state.wind.lengthFt}
+                buildingWidthFt={state.wind.widthFt}
+                onSelectGrid={(id) => setSelectedId(id)}
+              />
+              <GridWallDiagram gridLine={activeGl} result={activeResult} />
+            </div>
 
             {/* KPI Status Strip */}
             <div className="kpi-strip">

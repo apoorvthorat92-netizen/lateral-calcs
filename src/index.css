@@ -569,7 +569,19 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   color: #fff;
 }
 
-/* Live SVG Grid Elevation Schematic */
+/* Live SVG Grid Plan + Elevation Schematic pair */
+.diagram-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+@media (max-width: 960px) {
+  .diagram-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .diagram-card {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);

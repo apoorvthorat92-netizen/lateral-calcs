@@ -22,7 +22,7 @@ export function GridWallDiagram({ gridLine, result }: GridWallDiagramProps) {
   const tieColor = result.holdDown.notRequired
     ? '#64748b'
     : result.holdDown.selectedModel
-      ? '#0284c7'
+      ? '#ea580c'
       : '#b42318';
 
   const forceVal = Math.round(
