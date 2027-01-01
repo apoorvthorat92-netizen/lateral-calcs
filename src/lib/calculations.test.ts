@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calcAspectRatioFactor,
+  calcGridLine,
   calcLrp,
   calcPerforatedCo,
   calcSeismicLoads,
@@ -151,5 +152,22 @@ describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
     expect(res.perFrameCapLb).toBe(1000);
     expect(res.totalCapacityLb).toBe(4000);
     expect(res.pass).toBe(true);
+  });
+
+  it('selects Simpson HDUE hold-downs using SPF/HF for Hem-Fir and DF/SP for G >= 0.50', () => {
+    const state = createDefaultState();
+    const seis = calcSeismicLoads(state.seismic, 'ASCE_7_16');
+    const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
+    const dfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.5 });
+
+    const gl = state.gridLines[0];
+    const hfRes = calcGridLine(gl, 17.2, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(hfRes.holdDown.selectedModel?.startsWith('HDUE')).toBe(true);
+    expect(hfRes.holdDown.selectedModel).toBe('HDUE5-SDS3');
+    expect(hfRes.holdDown.selectedCapacityLb).toBe(4700);
+
+    const dfRes = calcGridLine(gl, 17.2, seis, dfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(dfRes.holdDown.selectedModel).toBe('HDUE3-SDS3');
+    expect(dfRes.holdDown.selectedCapacityLb).toBe(3790);
   });
 });

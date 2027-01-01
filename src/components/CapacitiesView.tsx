@@ -112,24 +112,30 @@ export function CapacitiesView({ state, caps, onChange }: CapacitiesViewProps) {
       <div className="grid-2">
         <section className="panel">
           <div className="panel-header">
-            <h3 className="panel-title">Simpson Hold-Down Capacities</h3>
+            <h3 className="panel-title">Simpson HDUE Hold-Down Capacities</h3>
           </div>
           <div className="panel-body">
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Model</th>
-                    <th className="num">Allowable Load (lb)</th>
-                    <th>Callout</th>
+                    <th>HDUE Model</th>
+                    <th>Replaces</th>
+                    <th>Anchor</th>
+                    <th>Min Post</th>
+                    <th className="num">SPF/HF (lb)</th>
+                    <th className="num">DF/SP (lb)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {HOLD_DOWN_OPTIONS.map((h) => (
                     <tr key={h.model}>
                       <td><strong>{h.model}</strong></td>
-                      <td className="num">{fmt(h.capacityLb, 0)}</td>
-                      <td style={{ fontSize: '0.78rem' }}>{h.callout}</td>
+                      <td style={{ color: 'var(--ink-muted)', fontSize: '0.78rem' }}>{h.replaces}</td>
+                      <td className="mono">{h.anchorBolt}</td>
+                      <td style={{ fontSize: '0.78rem' }}>{h.minPost}</td>
+                      <td className="num">{fmt(h.spfHfLb, 0)}</td>
+                      <td className="num"><strong>{fmt(h.dfSpLb, 0)}</strong></td>
                     </tr>
                   ))}
                 </tbody>

@@ -142,7 +142,7 @@ export function App() {
             onClick={() => setActiveTab('walls')}
           >
             <Layers size={17} />
-            <span>3. Shear Walls &amp; HDU</span>
+            <span>3. Shear Walls &amp; HDUE</span>
             {state.gridLines.length > 0 && (
               <span className="sidebar-count">{state.gridLines.length}</span>
             )}

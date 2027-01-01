@@ -234,14 +234,79 @@ export const CO_TABLE: readonly (readonly [number, number, number, number, numbe
   [1.0, 1.0, 1.0, 1.0, 1.0], // 100%
 ] as const;
 
-// Simpson Strong-Tie Hold-Downs (from PERF/SEG HDU sheets)
-export const HOLD_DOWN_OPTIONS = [
-  { model: 'HDU2', capacityLb: 2215, callout: 'Use Simpson HDU2 with 5/8" galv. anchor min.' },
-  { model: 'HDU4', capacityLb: 3285, callout: 'Use Simpson HDU4 with 5/8" galv. anchor min.' },
-  { model: 'HDU5', capacityLb: 4340, callout: 'Use Simpson HDU5 with 5/8" galv. anchor min.' },
-  { model: 'HDU8', capacityLb: 5820, callout: 'Use Simpson HDU8 with 7/8" galv. anchor min.' },
-  { model: 'HDU11', capacityLb: 8030, callout: 'Use Simpson HDU11 with 7/8" galv. anchor min.' },
-  { model: 'HDU14', capacityLb: 12375, callout: 'Use Simpson HDU14 with 7/8" galv. anchor min.' },
+// Simpson Strong-Tie HDUE Hold-Downs (1-for-1 replacement for discontinued HDU, F-C-HDUE25 / ESR-2330)
+export interface HoldDownOption {
+  model: string;
+  replaces: string;
+  anchorBolt: string;
+  minPost: string;
+  dfSpLb: number;
+  spfHfLb: number;
+  capacityLb: number; // SPF/HF conservative baseline
+  callout: string;
+}
+
+export const HOLD_DOWN_OPTIONS: readonly HoldDownOption[] = [
+  {
+    model: 'HDUE3-SDS3',
+    replaces: 'HDU2',
+    anchorBolt: '5/8"',
+    minPost: '3 × 3-1/2"',
+    dfSpLb: 3790,
+    spfHfLb: 3340,
+    capacityLb: 3340,
+    callout: 'Use Simpson HDUE3-SDS3 with 5/8" anchor bolt min. (3 × 3-1/2" post).',
+  },
+  {
+    model: 'HDUE5-SDS3',
+    replaces: 'HDU4',
+    anchorBolt: '5/8"',
+    minPost: '3 × 3-1/2"',
+    dfSpLb: 5375,
+    spfHfLb: 4700,
+    capacityLb: 4700,
+    callout: 'Use Simpson HDUE5-SDS3 with 5/8" anchor bolt min. (3 × 3-1/2" post).',
+  },
+  {
+    model: 'HDUE7-SDS3',
+    replaces: 'HDU5 / HDU8',
+    anchorBolt: '5/8"',
+    minPost: '3 × 3-1/2"',
+    dfSpLb: 7015,
+    spfHfLb: 6030,
+    capacityLb: 6030,
+    callout: 'Use Simpson HDUE7-SDS3 with 5/8" anchor bolt min. (3 × 3-1/2" post).',
+  },
+  {
+    model: 'HDUE9-SDS3.5',
+    replaces: 'HDU8',
+    anchorBolt: '7/8"',
+    minPost: '4-1/2 × 3-1/2"',
+    dfSpLb: 9390,
+    spfHfLb: 7995,
+    capacityLb: 7995,
+    callout: 'Use Simpson HDUE9-SDS3.5 with 7/8" anchor bolt min. (4-1/2 × 3-1/2" post).',
+  },
+  {
+    model: 'HDUE13-SDS3.5',
+    replaces: 'HDU11',
+    anchorBolt: '1"',
+    minPost: '5-1/2 × 3-1/2"',
+    dfSpLb: 11900,
+    spfHfLb: 10215,
+    capacityLb: 10215,
+    callout: 'Use Simpson HDUE13-SDS3.5 with 1" anchor bolt & heavy-hex nut (5-1/2 × 3-1/2" post).',
+  },
+  {
+    model: 'HDUE17-SDS4.5',
+    replaces: 'HDU14',
+    anchorBolt: '1"',
+    minPost: '5-1/2 × 5-1/2"',
+    dfSpLb: 17685,
+    spfHfLb: 14775,
+    capacityLb: 14775,
+    callout: 'Use Simpson HDUE17-SDS4.5 with 1" anchor bolt min. (5-1/2 × 5-1/2" post).',
+  },
 ] as const;
 
 // Simpson Strong-Tie Steel Straps (from PERF/SEG HDU sheets)

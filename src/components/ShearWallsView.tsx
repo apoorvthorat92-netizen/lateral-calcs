@@ -11,6 +11,7 @@ import {
   type ShearCapacityTableResult,
 } from '../lib/calculations';
 import { createId } from '../lib/storage';
+import { GridWallDiagram } from './GridWallDiagram';
 import type {
   GridLineItem,
   LateralProjectState,
@@ -44,9 +45,20 @@ export function ShearWallsView({
   caps,
   onChange,
 }: ShearWallsViewProps) {
+  const availableLevels: StoryLevel[] = STORY_LEVEL_OPTIONS.filter((lvl) => {
+    if (lvl === 'First Story') return true;
+    if (lvl === 'Second Story') return state.seismic.stories !== 'One Story' || state.gridLines.some((g) => g.story === lvl);
+    return state.seismic.stories === 'Three Stories' || state.gridLines.some((g) => g.story === lvl);
+  });
+
+  const [activeLevel, setActiveLevel] = useState<StoryLevel>(
+    state.gridLines[0]?.story ?? 'First Story'
+  );
   const [selectedId, setSelectedId] = useState<string>(state.gridLines[0]?.id ?? '');
+
+  const levelGridLines = state.gridLines.filter((g) => g.story === activeLevel);
   const activeGl =
-    state.gridLines.find((g) => g.id === selectedId) ?? state.gridLines[0] ?? null;
+    levelGridLines.find((g) => g.id === selectedId) ?? levelGridLines[0] ?? null;
 
   const updateGridLine = (id: string, fn: (g: GridLineItem) => GridLineItem) => {
     onChange((prev) => ({
@@ -57,12 +69,18 @@ export function ShearWallsView({
 
   const addGridLine = (method: WallMethod) => {
     const newId = createId('gl');
-    const nextNum = state.gridLines.length + 1;
+    const levelPrefix =
+      activeLevel === 'First Story'
+        ? '1ST FLOOR'
+        : activeLevel === 'Second Story'
+          ? '2ND FLOOR'
+          : '3RD FLOOR';
+    const nextNum = levelGridLines.length + 1;
     const newGl: GridLineItem = {
       id: newId,
-      name: `GRID LINE ${nextNum}`,
+      name: `${levelPrefix} GRID ${nextNum}`,
       method,
-      story: 'First Story',
+      story: activeLevel,
       windHeight1Ft: 14,
       windWidth1Ft: 20,
       windHeight2Ft: 0,
@@ -110,7 +128,10 @@ export function ShearWallsView({
   const deleteGridLine = (id: string) => {
     onChange((prev) => {
       const next = prev.gridLines.filter((g) => g.id !== id);
-      if (selectedId === id) setSelectedId(next[0]?.id ?? '');
+      if (selectedId === id) {
+        const sameLevel = next.filter((g) => g.story === activeLevel);
+        setSelectedId(sameLevel[0]?.id ?? '');
+      }
       return { ...prev, gridLines: next };
     });
   };
@@ -161,13 +182,13 @@ export function ShearWallsView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      {/* Grid line selector bar */}
+      {/* Levelwise Grid line selector bar */}
       <section className="panel">
         <div className="panel-header">
           <div>
             <h2 className="panel-title">Step 3 — Shear Wall Grid Lines &amp; Hold-Downs</h2>
             <p className="field-hint">
-              Add and check Perforated or Segmented shear walls and hold-downs.
+              Select a level to manage Perforated or Segmented shear walls and HDUE hold-downs.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -181,12 +202,47 @@ export function ShearWallsView({
         </div>
 
         <div className="panel-body">
+          <div className="level-tabs" role="tablist" aria-label="Story levels">
+            {availableLevels.map((lvl) => {
+              const count = state.gridLines.filter((g) => g.story === lvl).length;
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeLevel === lvl}
+                  className={`level-tab ${activeLevel === lvl ? 'active' : ''}`}
+                  onClick={() => {
+                    setActiveLevel(lvl);
+                    const firstOnLevel = state.gridLines.find((g) => g.story === lvl);
+                    setSelectedId(firstOnLevel?.id ?? '');
+                  }}
+                >
+                  <span>{lvl}</span>
+                  <span className="level-count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="gridline-pills">
-            {state.gridLines.length === 0 ? (
-              <span className="field-hint">No grid lines yet. Click Add Perforated or Add Segmented above.</span>
+            {levelGridLines.length === 0 ? (
+              <span className="field-hint">
+                No grid lines on {activeLevel} yet. Click Add Perforated or Add Segmented above.
+              </span>
             ) : (
-              state.gridLines.map((gl) => {
-                const res = calcGridLine(gl, windPressurePsf, seismicResult, caps);
+              levelGridLines.map((gl) => {
+                const res = calcGridLine(
+                  gl,
+                  windPressurePsf,
+                  seismicResult,
+                  caps,
+                  state.seismic.sds,
+                  state.seismic.sdc,
+                  state.project.sdpwsEdition,
+                  state.project.asceEdition,
+                  state.project.buildingCode
+                );
                 const ok = res.windPass && res.seismicPass;
                 return (
                   <button
@@ -286,6 +342,9 @@ export function ShearWallsView({
           </div>
 
           <div className="panel-body">
+            {/* Live Grid Wall Elevation Mimic */}
+            <GridWallDiagram gridLine={activeGl} result={activeResult} />
+
             {/* KPI Status Strip */}
             <div className="kpi-strip">
               <div className={`kpi-card ${activeResult.windPass ? 'ok' : 'fail'}`}>

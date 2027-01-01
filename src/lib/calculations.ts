@@ -606,16 +606,20 @@ export function calcGridLine(
   let selectedCapacityLb: number | null = null;
   let callout = '';
 
+  const useDfSp = caps.sgFactor >= 1.0;
+
   if (notRequired) {
-    callout = 'Hold downs not required. Factored dead load resists overturning forces.';
+    callout = 'Hold-downs not required. Factored dead load resists overturning forces.';
   } else if (gl.tieType === 'Hold Down') {
-    const match = HOLD_DOWN_OPTIONS.find((h) => tensionForceTLb < h.capacityLb);
+    const match = HOLD_DOWN_OPTIONS.find(
+      (h) => tensionForceTLb < (useDfSp ? h.dfSpLb : h.spfHfLb)
+    );
     if (match) {
       selectedModel = match.model;
-      selectedCapacityLb = match.capacityLb;
+      selectedCapacityLb = useDfSp ? match.dfSpLb : match.spfHfLb;
       callout = match.callout;
     } else {
-      callout = 'Simpson hold downs do not adequately resist overturning forces.';
+      callout = 'Simpson HDUE hold-downs do not adequately resist overturning forces.';
     }
   } else {
     const match = STRAP_TIE_OPTIONS.find((st) => tensionForceTLb < st.capacityLb);
