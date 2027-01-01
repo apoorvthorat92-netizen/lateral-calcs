@@ -24,15 +24,10 @@ export function CapacitiesView({ state, caps, onChange }: CapacitiesViewProps) {
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Allowable Shear Wall Capacities (2021 SDPWS Table 4.3A)</h2>
-            <p className="field-hint">
-              Specific Gravity G = {shearConfig.specificGravity.toFixed(2)} → SG Factor ={' '}
-              {caps.sgFactor.toFixed(2)} &nbsp;|&nbsp; Wind ASD ÷ {shearConfig.windAsdFactor}{' '}
-              &nbsp;|&nbsp; Seismic ASD ÷ {shearConfig.seismicAsdFactor}
-            </p>
+            <h2 className="panel-title">Allowable Shear Wall Capacities</h2>
           </div>
           <span className="data-version-tag">
-            Unblocked Adj (4.3.3.2): {caps.unblockedAdjFactor.toFixed(2)}
+            SG Factor: {caps.sgFactor.toFixed(2)}
           </span>
         </div>
         <div className="panel-body">

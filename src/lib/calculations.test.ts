@@ -34,14 +34,13 @@ describe('Excel parity: Wind Pressure', () => {
     expect(res.minimumGoverned).toBe(false);
   });
 
-  it('enforces minimum 9.6 psf ASD (0.6*16) for wall zone A/C in code_asd mode', () => {
+  it('always enforces conservative minimum 16 psf for wall zone A/C', () => {
     const res = calcWindPressure({
       ...createDefaultState().wind,
       windSpeedMph: 80,
       zone: 'A',
-      windMinMode: 'code_asd',
     });
-    expect(res.designPressurePsf).toBeCloseTo(9.6, 3);
+    expect(res.designPressurePsf).toBe(16);
     expect(res.minimumGoverned).toBe(true);
   });
 

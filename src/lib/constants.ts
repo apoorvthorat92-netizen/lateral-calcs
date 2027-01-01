@@ -398,11 +398,11 @@ export function getDesignCriteria(
   const a = ASCE_LABELS[asceEdition] ?? ASCE_LABELS.ASCE_7_16;
   const s = SDPWS_LABELS[sdpwsEdition] ?? SDPWS_LABELS.SDPWS_2021;
   return [
-    `Governing Code: ${b.shortLabel} · ${a.label} · ${s.label}`,
-    `Wind: ${a.label} MWFRS (ASD 0.6W; Ke ${a.usesKe ? 'included' : 'omitted (1.00)'}; min 9.6/4.8 psf ASD or 16/8 psf)`,
-    `Seismic: ${a.label} §12.7.2 (${Math.round(a.snowFactor * 100)}% snow if Pf > ${a.snowThresholdPsf} psf; ASD 0.7E, ρ = 1.3)`,
-    `Shear Walls: ${s.label} Table 4.3A & ${s.arSection} (AR = 1.25 − 0.125h/b for 2 < h/b ≤ 3.5; max 2:1 unblocked)`,
-    `Overturning: ${s.label} Eq. 4.3-7 (SEG) / Eq. 4.3-8 (PERF: Vh / CoΣLi) · ${a.asdEqWind} / ${a.asdEqSeis}`,
+    b.shortLabel,
+    a.label,
+    s.label,
+    'Conservative min wind pressure (16 psf wall / 8 psf roof)',
+    'Overturning & hold-down sizing per SDPWS',
   ];
 }
 
@@ -435,7 +435,7 @@ export function createDefaultState(): LateralProjectState {
       roofPitchX12: 8,
       gustFactorG: 0.85,
       kd: 0.85,
-      windMinMode: 'code_asd',
+      windMinMode: 'conservative_16',
     },
     seismic: {
       sdc: 'D1',

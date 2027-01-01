@@ -167,8 +167,7 @@ export function ShearWallsView({
           <div>
             <h2 className="panel-title">Step 3 — Shear Wall Grid Lines &amp; Hold-Downs</h2>
             <p className="field-hint">
-              Design Perforated (PERF) or Segmented (SEG) wood-frame shear walls per SDPWS 4.3,
-              with integrated overturning &amp; Simpson HDU / MST strap tie selection.
+              Add and check Perforated or Segmented shear walls and hold-downs.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -449,8 +448,8 @@ export function ShearWallsView({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h4 className="section-title" style={{ marginBottom: 0 }}>
                   {activeGl.method === 'PERF'
-                    ? 'Perforated Shear Wall Calculation (SDPWS 4.3.3.5)'
-                    : 'Segmented Shear Wall Calculation (SDPWS 4.3)'}
+                    ? 'Perforated Shear Walls'
+                    : 'Segmented Shear Walls'}
                 </h4>
                 <button
                   type="button"
@@ -777,7 +776,7 @@ export function ShearWallsView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <h4 className="section-title" style={{ marginBottom: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Anchor size={16} /> Overturning &amp; Hold-Down / Strap Tie Check (SDPWS 4.3.6.1.2)
+                  <Anchor size={16} /> Hold-Down / Strap Tie Check
                 </h4>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                   <select
@@ -812,25 +811,19 @@ export function ShearWallsView({
 
               <div className="kpi-strip">
                 <div className="kpi-card">
-                  <div className="kpi-label">Overturning Mo = h·V</div>
+                  <div className="kpi-label">Overturning Moment</div>
                   <div className="kpi-value">{fmt(activeResult.holdDown.overturningMomentMo, 0)} lb-ft</div>
-                  <div className="kpi-sub">
-                    {fmt(activeResult.holdDown.wallHeightFt, 1)} ft ×{' '}
-                    {fmt(activeResult.holdDown.shearForceVLb, 0)} lb
-                  </div>
                 </div>
                 <div className="kpi-card">
-                  <div className="kpi-label">Resisting Md = W·L/2</div>
+                  <div className="kpi-label">Resisting Moment</div>
                   <div className="kpi-value">{fmt(activeResult.holdDown.resistingMomentMd, 0)} lb-ft</div>
-                  <div className="kpi-sub">W = {fmt(activeResult.holdDown.deadLoadWLb, 0)} lb</div>
                 </div>
                 <div className="kpi-card">
-                  <div className="kpi-label">Required Mr = Mo − Md</div>
+                  <div className="kpi-label">Required Moment</div>
                   <div className="kpi-value">{fmt(activeResult.holdDown.requiredMomentMr, 0)} lb-ft</div>
-                  <div className="kpi-sub">Ref L = {fmt(activeResult.holdDown.wallLengthRefFt, 1)} ft</div>
                 </div>
                 <div className={`kpi-card ${activeResult.holdDown.notRequired || activeResult.holdDown.selectedModel ? 'ok' : 'fail'}`}>
-                  <div className="kpi-label">Tension Force T = Mr / L</div>
+                  <div className="kpi-label">Tension Force</div>
                   <div className="kpi-value">{fmt(activeResult.holdDown.tensionForceTLb, 0)} lb</div>
                   <div className="kpi-sub">
                     {activeResult.holdDown.selectedModel
@@ -850,10 +843,6 @@ export function ShearWallsView({
                 }`}
               >
                 {activeResult.holdDown.callout}
-                <div style={{ fontSize: '0.76rem', fontWeight: 500, marginTop: 4, opacity: 0.85 }}>
-                  {activeResult.holdDown.equationRef} · Resisting DL factor ={' '}
-                  {activeResult.holdDown.deadLoadFactor.toFixed(2)}D (ASCE 7-16 §2.4.1)
-                </div>
               </div>
 
               {activeResult.codeWarnings.length > 0 && (
@@ -891,10 +880,7 @@ export function ShearWallsView({
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h3 className="panel-title">Lateral Restraint Panels — APA Portal Frame (LRP)</h3>
-            <p className="field-hint">
-              Bilinear interpolation from APA Portal Frame Table 1 (16&quot;–24&quot; width, 8&prime;–10&prime; height).
-            </p>
+            <h3 className="panel-title">Lateral Restraint Panels (LRP)</h3>
           </div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={addLrp}>
             <Plus size={14} /> Add LRP

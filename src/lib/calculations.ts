@@ -120,9 +120,8 @@ export function calcWindPressure(w: WindInputs, asceEdition: AsceEdition = 'ASCE
   const ultimatePressurePsf = Math.max(netPosCasePsf, netNegCasePsf);
 
   const asdRawPsf = ultimatePressurePsf * 0.6;
-  const rawZoneMin = ZONE_INFO[w.zone].minPsf; // 16 psf wall / 8 psf roof strength-level
-  const minAllowedPsf =
-    (w.windMinMode ?? 'code_asd') === 'code_asd' ? rawZoneMin * 0.6 : rawZoneMin;
+  // Always apply conservative minimum wind pressure (16 psf walls / 8 psf roof)
+  const minAllowedPsf = ZONE_INFO[w.zone].minPsf;
   const designPressurePsf = Math.max(asdRawPsf, minAllowedPsf);
 
   return {

@@ -18,13 +18,11 @@ import {
   ZONE_OPTIONS,
 } from '../lib/constants';
 import type {
-  AsceEdition,
   BuildingCodeEdition,
   EnclosureClass,
   HorizontalZone,
   LateralProjectState,
   RiskCategory,
-  SdpwsEdition,
   SeismicDesignCategory,
   ShearWallSystemType,
   SoilType,
@@ -148,15 +146,15 @@ export function ProjectSetupView({
 
           <div className="divider" />
 
-          {/* 1b. Governing Codes */}
+          {/* 2. Building Code */}
           <div>
             <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <BookOpen size={16} /> 2. Governing Design Codes (IBC/IRC, ASCE 7, SDPWS)
+              <BookOpen size={16} /> 2. Building Code
             </h3>
-            <div className="grid-3">
-              <div className="field-group">
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+              <div className="field-group" style={{ minWidth: 260, maxWidth: 320 }}>
                 <label htmlFor="code-bldg" className="field-label">
-                  Building Code (IBC / IRC)
+                  IBC / IRC Edition
                 </label>
                 <select
                   id="code-bldg"
@@ -182,61 +180,10 @@ export function ProjectSetupView({
                     </option>
                   ))}
                 </select>
-                <span className="field-hint">Auto-selects paired ASCE 7 &amp; SDPWS editions.</span>
               </div>
-
-              <div className="field-group">
-                <label htmlFor="code-asce" className="field-label">
-                  ASCE 7 Edition (Wind &amp; Seismic)
-                </label>
-                <select
-                  id="code-asce"
-                  className="select-input"
-                  value={project.asceEdition}
-                  onChange={(e) =>
-                    onChange((p) => ({
-                      ...p,
-                      project: { ...p.project, asceEdition: e.target.value as AsceEdition },
-                    }))
-                  }
-                >
-                  {(Object.keys(ASCE_LABELS) as AsceEdition[]).map((k) => (
-                    <option key={k} value={k}>
-                      {ASCE_LABELS[k].label}
-                    </option>
-                  ))}
-                </select>
-                <span className="field-hint">
-                  Ke {ASCE_LABELS[project.asceEdition].usesKe ? 'applied' : 'omitted (1.00)'} · Snow{' '}
-                  {Math.round(ASCE_LABELS[project.asceEdition].snowFactor * 100)}% if &gt;{' '}
-                  {ASCE_LABELS[project.asceEdition].snowThresholdPsf} psf
-                </span>
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="code-sdpws" className="field-label">
-                  AWC SDPWS Edition (Shear Walls)
-                </label>
-                <select
-                  id="code-sdpws"
-                  className="select-input"
-                  value={project.sdpwsEdition}
-                  onChange={(e) =>
-                    onChange((p) => ({
-                      ...p,
-                      project: { ...p.project, sdpwsEdition: e.target.value as SdpwsEdition },
-                    }))
-                  }
-                >
-                  {(Object.keys(SDPWS_LABELS) as SdpwsEdition[]).map((k) => (
-                    <option key={k} value={k}>
-                      {SDPWS_LABELS[k].label}
-                    </option>
-                  ))}
-                </select>
-                <span className="field-hint">
-                  AR factor {SDPWS_LABELS[project.sdpwsEdition].arSection} · Eq. 4.3-7 / 4.3-8
-                </span>
+              <div style={{ display: 'flex', gap: 8, paddingBottom: 4 }}>
+                <span className="data-version-tag">{ASCE_LABELS[project.asceEdition].label}</span>
+                <span className="data-version-tag">{SDPWS_LABELS[project.sdpwsEdition].label}</span>
               </div>
             </div>
           </div>
@@ -246,7 +193,7 @@ export function ProjectSetupView({
           {/* 3. Wind Design Parameters */}
           <div>
             <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Wind size={16} /> 3. Wind Design Inputs ({ASCE_LABELS[project.asceEdition].label})
+              <Wind size={16} /> 3. Wind Inputs
             </h3>
             <div className="grid-4">
               <div className="field-group">
@@ -495,15 +442,6 @@ export function ProjectSetupView({
                     }))
                   }
                 />
-                <span className="field-hint">
-                  Seismic snow ={' '}
-                  {seismic.baseSnowPsf > ASCE_LABELS[project.asceEdition].snowThresholdPsf
-                    ? (seismic.baseSnowPsf * ASCE_LABELS[project.asceEdition].snowFactor).toFixed(1)
-                    : '0'}{' '}
-                  psf ({Math.round(ASCE_LABELS[project.asceEdition].snowFactor * 100)}% if &gt;{' '}
-                  {ASCE_LABELS[project.asceEdition].snowThresholdPsf} psf,{' '}
-                  {ASCE_LABELS[project.asceEdition].label} §12.7.2)
-                </span>
               </div>
               <div className="field-group" style={{ gridColumn: 'span 2' }}>
                 <label htmlFor="seis-system" className="field-label">
