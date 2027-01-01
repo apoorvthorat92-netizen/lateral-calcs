@@ -734,6 +734,7 @@ export function buildAutoDesignedState(
   opts: {
     defaultWallHeightFt: number;
     autoSelectSw: boolean;
+    importMode?: 'SEG' | 'PERF_AUTO';
   }
 ): AutoDesignResult {
   const levelsOrderTopDown: StoryLevel[] = ['Third Story', 'Second Story', 'First Story'];
@@ -785,20 +786,58 @@ export function buildAutoDesignedState(
       const totalSpanFt = ax.axis === 'H' ? plan.totalHeightFt : plan.totalWidthFt;
       const tAbove = aboveTensionByTag.get(ax.label.toUpperCase()) ?? 0;
 
-      const segWalls: SegWallRow[] = ax.wallsFt.map((w) => ({
-        id: createId('sw'),
-        swCode: 'SW1',
-        lengthFt: Number(w.lengthFt.toFixed(2)),
-        heightFt: opts.defaultWallHeightFt,
-        tensionAboveLb: tAbove > 0 ? Math.round(tAbove) : 0,
-        offsetFromGridFt: w.offsetFromGridFt > 0.75 ? Number(w.offsetFromGridFt.toFixed(2)) : undefined,
-        isInterior: w.isInterior || undefined,
-      }));
+      const sortedWalls = [...ax.wallsFt].sort((a, b) => a.startFt - b.startFt);
+      const usePerf =
+        opts.importMode === 'PERF_AUTO' &&
+        sortedWalls.length >= 2 &&
+        sortedWalls[sortedWalls.length - 1].endFt - sortedWalls[0].startFt >
+          sortedWalls.reduce((s, w) => s + w.lengthFt, 0) + 0.5;
+
+      const segWalls: SegWallRow[] = usePerf
+        ? []
+        : sortedWalls.map((w) => ({
+            id: createId('sw'),
+            swCode: 'SW1',
+            lengthFt: Number(w.lengthFt.toFixed(2)),
+            heightFt: opts.defaultWallHeightFt,
+            tensionAboveLb: tAbove > 0 ? Math.round(tAbove) : 0,
+            offsetFromGridFt: w.offsetFromGridFt > 0.75 ? Number(w.offsetFromGridFt.toFixed(2)) : undefined,
+            isInterior: w.isInterior || undefined,
+          }));
+
+      const perfWalls = usePerf
+        ? [
+            {
+              id: createId('pw'),
+              swCode: 'SW1' as ShearWallCode,
+              perfLengthFt: Number(
+                (sortedWalls[sortedWalls.length - 1].endFt - sortedWalls[0].startFt).toFixed(2)
+              ),
+              fullHeightLengthFt: Number(
+                sortedWalls.reduce((s, w) => s + w.lengthFt, 0).toFixed(2)
+              ),
+              shortestSegFt: Number(
+                Math.min(...sortedWalls.map((w) => w.lengthFt)).toFixed(2)
+              ),
+              wallHeightFt: opts.defaultWallHeightFt,
+              openingHeightFt: Number(Math.min(opts.defaultWallHeightFt - 1, 6.67).toFixed(2)),
+              tensionAboveLb: tAbove > 0 ? Math.round(tAbove) : 0,
+              offsetFromGridFt: (() => {
+                const mx = Math.max(...sortedWalls.map((w) => w.offsetFromGridFt));
+                return mx > 0.75 ? Number(mx.toFixed(2)) : undefined;
+              })(),
+              isInterior: sortedWalls.every((w) => w.isInterior) ? true : undefined,
+            },
+          ]
+        : [];
+
+      const allInterior =
+        sortedWalls.length > 0 && sortedWalls.every((w) => w.isInterior);
 
       let gl: GridLineItem = {
         id: createId('gl'),
         name: `GRID ${ax.label.toUpperCase()}`,
-        method: 'SEG',
+        method: usePerf ? 'PERF' : 'SEG',
         story: lvl,
         windHeight1Ft: opts.defaultWallHeightFt,
         windWidth1Ft: Number(ax.tributaryWidthFt.toFixed(2)),
@@ -806,19 +845,20 @@ export function buildAutoDesignedState(
         windWidth2Ft: 0,
         totalBuildingWidthFt: Number(totalSpanFt.toFixed(2)) || 40,
         seismicTribWidthFt: Number(ax.tributaryWidthFt.toFixed(2)),
-        perfWalls: [],
+        perfWalls,
         segWalls,
         tieType: 'Hold Down',
         overturningSource: 'Governing',
-        isInterior: segWalls.length > 0 && segWalls.every((w) => w.isInterior) ? true : undefined,
+        isInterior: allInterior ? true : undefined,
       };
 
-      if (opts.autoSelectSw && segWalls.length > 0) {
+      if (opts.autoSelectSw && (segWalls.length > 0 || perfWalls.length > 0)) {
         const candidates: ShearWallCode[] = ['SW1', 'SW2', 'SW3', 'SW4', 'SW5'];
         let chosen: ShearWallCode = 'SW5';
         for (const code of candidates) {
           const trial: GridLineItem = {
             ...gl,
+            perfWalls: gl.perfWalls.map((pw) => ({ ...pw, swCode: code })),
             segWalls: gl.segWalls.map((sw) => ({ ...sw, swCode: code })),
           };
           const r = calcGridLine(
@@ -839,6 +879,7 @@ export function buildAutoDesignedState(
         }
         gl = {
           ...gl,
+          perfWalls: gl.perfWalls.map((pw) => ({ ...pw, swCode: chosen })),
           segWalls: gl.segWalls.map((sw) => ({ ...sw, swCode: chosen })),
         };
       }
@@ -955,4 +996,144 @@ export function generateSampleDxfString(): string {
   push(0, 'ENDSEC');
   push(0, 'EOF');
   return out.join('\n');
+}
+
+const DXF_PRESET_KEY = 'lateral-calcs-dxf-preset-v1';
+
+export interface DxfPreset {
+  gridLayer: string;
+  wallLayer: string;
+  interiorWallLayer: string;
+  defaultWallHeightFt: number;
+  matchToleranceFt: number;
+  importMode: 'SEG' | 'PERF_AUTO';
+}
+
+export function loadDxfPreset(): Partial<DxfPreset> {
+  try {
+    const raw = window.localStorage.getItem(DXF_PRESET_KEY);
+    return raw ? (JSON.parse(raw) as Partial<DxfPreset>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveDxfPreset(preset: DxfPreset): void {
+  try {
+    window.localStorage.setItem(DXF_PRESET_KEY, JSON.stringify(preset));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+/**
+ * Generates a lightweight ASCII DXF annotation overlay on layer `S-LATERAL-CALLOUT`
+ * containing each grid line's governing SW code, HDUE hold-down, and anchor-bolt spacing.
+ */
+export function generateCalloutDxf(state: LateralProjectState): string {
+  const windRes = calcWindPressure(state.wind, state.project.asceEdition);
+  const seisRes = calcSeismicLoads(state.seismic, state.project.asceEdition);
+  const caps = calcShearCapacities(state.shearConfig);
+  const hSum = computeAxisTributaries(state.gridPlan.horizontalGrids);
+  const vSum = computeAxisTributaries(state.gridPlan.verticalGrids);
+
+  const out: string[] = [];
+  const push = (code: number, val: string | number) => {
+    out.push(String(code), String(val));
+  };
+  const addLine = (layer: string, x1: number, y1: number, x2: number, y2: number) => {
+    push(0, 'LINE');
+    push(8, layer);
+    push(10, Number(x1.toFixed(2))); push(20, Number(y1.toFixed(2)));
+    push(11, Number(x2.toFixed(2))); push(21, Number(y2.toFixed(2)));
+  };
+  const addText = (layer: string, x: number, y: number, text: string, height = 0.85) => {
+    push(0, 'TEXT');
+    push(8, layer);
+    push(10, Number(x.toFixed(2))); push(20, Number(y.toFixed(2)));
+    push(40, height);
+    push(1, text);
+  };
+
+  push(0, 'SECTION'); push(2, 'HEADER');
+  push(9, '$INSUNITS'); push(70, 2); // feet
+  push(0, 'ENDSEC');
+  push(0, 'SECTION'); push(2, 'ENTITIES');
+
+  const totX = Math.max(vSum.totalSpanFt, 10);
+  const totY = Math.max(hSum.totalSpanFt, 10);
+
+  // Reference grid lines on S-Grids
+  hSum.items.forEach((h) => {
+    const y = totY - h.positionFt;
+    addLine('S-Grids', -2, y, totX + 2, y);
+    addText('S-Grids', -3.5, y - 0.3, h.label, 1.0);
+  });
+  vSum.items.forEach((v) => {
+    addLine('S-Grids', v.positionFt, -2, v.positionFt, totY + 2);
+    addText('S-Grids', v.positionFt - 0.3, totY + 3.0, v.label, 1.0);
+  });
+
+  // Group callouts by grid tag
+  const byTag = new Map<string, string[]>();
+  state.gridLines.forEach((gl) => {
+    const r = calcGridLine(
+      gl,
+      windRes.designPressurePsf,
+      seisRes,
+      caps,
+      state.seismic.sds,
+      state.seismic.sdc,
+      state.project.sdpwsEdition,
+      state.project.asceEdition,
+      state.project.buildingCode
+    );
+    const m = gl.name.match(/\bGRID\s+([A-Z0-9]+)\b/i);
+    const tag = m ? m[1].toUpperCase() : gl.name.trim().toUpperCase();
+    const sw = [...r.perfWalls.map((w) => w.swCode), ...r.segWalls.map((w) => w.swCode)];
+    const uniqueSw = Array.from(new Set(sw)).join('/') || 'NONE';
+    const tie = r.holdDown.selectedModel ?? (r.holdDown.notRequired ? 'NO HDUE' : 'EXCEEDS');
+    const storyShort = gl.story === 'First Story' ? 'L1' : gl.story === 'Second Story' ? 'L2' : 'L3';
+    const intTag = gl.isInterior ? ' [INT]' : '';
+    const line = `${storyShort}${intTag}: ${uniqueSw} | ${tie} | AB ${r.holdDown.anchorBoltSize}@${r.holdDown.anchorBoltSpacingFt.toFixed(1)}'`;
+    const list = byTag.get(tag) ?? [];
+    list.push(line);
+    byTag.set(tag, list);
+  });
+
+  hSum.items.forEach((h) => {
+    const y = totY - h.positionFt;
+    const lines = byTag.get(h.label.trim().toUpperCase());
+    if (!lines) return;
+    lines.forEach((ln, idx) => {
+      addText('S-LATERAL-CALLOUT', 1, y + 0.6 + idx * 1.15, `${h.label} ${ln}`, 0.7);
+    });
+  });
+
+  vSum.items.forEach((v) => {
+    const lines = byTag.get(v.label.trim().toUpperCase());
+    if (!lines) return;
+    lines.forEach((ln, idx) => {
+      addText('S-LATERAL-CALLOUT', v.positionFt + 0.6, 1.5 + idx * 1.15, `${v.label} ${ln}`, 0.7);
+    });
+  });
+
+  push(0, 'ENDSEC');
+  push(0, 'EOF');
+  return out.join('\n');
+}
+
+export function downloadCalloutDxf(state: LateralProjectState): void {
+  const slug = (state.project.projectNumber || state.project.name || 'lateral-calcs')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const blob = new Blob([generateCalloutDxf(state)], { type: 'application/dxf' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slug || 'lateral-calcs'}-callouts.dxf`;
+  a.click();
+  URL.revokeObjectURL(url);
 }

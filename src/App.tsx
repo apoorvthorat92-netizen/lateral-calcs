@@ -37,9 +37,9 @@ import {
 import {
   deleteRecentProject,
   downloadProjectJson,
+  importRecentProjectsJson,
   loadProjectState,
   loadRecentProjects,
-  parseProjectJson,
   saveProjectState,
   saveRecentProject,
   type RecentProjectEntry,
@@ -195,15 +195,26 @@ export function App() {
     if (!file) return;
     try {
       const text = await file.text();
-      const loaded = parseProjectJson(text);
-      setRecents(saveRecentProject(state));
-      setState(loaded);
-      setRecents(saveRecentProject(loaded));
-      setToast({
-        kind: 'ok',
-        text: `Opened "${file.name}" (${loaded.gridLines.length} grid line${loaded.gridLines.length === 1 ? '' : 's'})`,
-      });
-      goTab('walls');
+      const result = importRecentProjectsJson(text);
+      setRecents(result.recents);
+      if (result.currentProject) {
+        setRecents(saveRecentProject(state));
+        setState(result.currentProject);
+        setRecents(saveRecentProject(result.currentProject));
+        setToast({
+          kind: 'ok',
+          text:
+            result.importedCount > 1
+              ? `Restored ${result.importedCount} recent projects & opened "${result.currentProject.project.name || file.name}"`
+              : `Opened "${file.name}" (${result.currentProject.gridLines.length} grid line${result.currentProject.gridLines.length === 1 ? '' : 's'})`,
+        });
+        goTab('walls');
+      } else {
+        setToast({
+          kind: 'ok',
+          text: `Restored ${result.importedCount} recent project${result.importedCount === 1 ? '' : 's'} from "${file.name}"`,
+        });
+      }
     } catch (err) {
       setToast({
         kind: 'err',

@@ -4,8 +4,10 @@ import {
   analyzeDxfFloorPlan,
   buildAutoDesignedState,
   generateSampleDxfString,
+  loadDxfPreset,
   parseDxfString,
   pickDefaultLayer,
+  saveDxfPreset,
   type AnalyzedDxfPlan,
   type AutoDesignResult,
   type DxfUnit,
@@ -22,14 +24,24 @@ interface DxfImportModalProps {
 const LEVELS: StoryLevel[] = ['First Story', 'Second Story', 'Third Story'];
 
 export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps) {
+  const savedPreset = useMemo(() => loadDxfPreset(), []);
   const [filesByLevel, setFilesByLevel] = useState<Partial<Record<StoryLevel, ParsedDxf>>>({});
   const [previewLevel, setPreviewLevel] = useState<StoryLevel>('First Story');
-  const [gridLayer, setGridLayer] = useState<string>('S-Grids');
-  const [wallLayer, setWallLayer] = useState<string>('S-Bearingwalls');
-  const [interiorWallLayer, setInteriorWallLayer] = useState<string>('S-nonbearing');
+  const [gridLayer, setGridLayer] = useState<string>(savedPreset.gridLayer ?? 'S-Grids');
+  const [wallLayer, setWallLayer] = useState<string>(savedPreset.wallLayer ?? 'S-Bearingwalls');
+  const [interiorWallLayer, setInteriorWallLayer] = useState<string>(
+    savedPreset.interiorWallLayer ?? 'S-nonbearing'
+  );
   const [unitOverride, setUnitOverride] = useState<'auto' | DxfUnit>('auto');
-  const [defaultWallHeightFt, setDefaultWallHeightFt] = useState<number>(9);
-  const [matchToleranceFt, setMatchToleranceFt] = useState<number>(0.75);
+  const [defaultWallHeightFt, setDefaultWallHeightFt] = useState<number>(
+    savedPreset.defaultWallHeightFt ?? 9
+  );
+  const [matchToleranceFt, setMatchToleranceFt] = useState<number>(
+    savedPreset.matchToleranceFt ?? 0.75
+  );
+  const [importMode, setImportMode] = useState<'SEG' | 'PERF_AUTO'>(
+    savedPreset.importMode ?? 'SEG'
+  );
   const [autoSelectSw, setAutoSelectSw] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -110,9 +122,18 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
 
   const handleImport = () => {
     if (uploadedLevels.length === 0) return;
+    saveDxfPreset({
+      gridLayer,
+      wallLayer,
+      interiorWallLayer,
+      defaultWallHeightFt: Math.max(4, defaultWallHeightFt || 9),
+      matchToleranceFt: Math.max(0.1, matchToleranceFt || 0.75),
+      importMode,
+    });
     const result = buildAutoDesignedState(state, analyzedByLevel, {
       defaultWallHeightFt: Math.max(4, defaultWallHeightFt || 9),
       autoSelectSw,
+      importMode,
     });
     onApply(result);
   };
@@ -288,7 +309,7 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
             )}
           </div>
         </div>
-        <div className="grid-3">
+        <div className="grid-4">
           <div className="field-group">
             <label className="field-label">Units</label>
             <select
@@ -325,6 +346,18 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
               value={matchToleranceFt}
               onChange={(e) => setMatchToleranceFt(Number(e.target.value) || 0.75)}
             />
+          </div>
+          <div className="field-group">
+            <label className="field-label">Wall Import Mode</label>
+            <select
+              className="select-input"
+              value={importMode}
+              onChange={(e) => setImportMode(e.target.value as 'SEG' | 'PERF_AUTO')}
+              title="Auto-Perforated groups multiple gapped piers on a grid line into a single Perforated Shear Wall (P1)"
+            >
+              <option value="SEG">Segmented (S1, S2…)</option>
+              <option value="PERF_AUTO">Auto-Perforated (P1)</option>
+            </select>
           </div>
         </div>
 

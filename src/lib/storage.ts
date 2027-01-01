@@ -150,3 +150,62 @@ export function deleteRecentProject(id: string): RecentProjectEntry[] {
   }
   return next;
 }
+
+export function exportAllRecentProjectsJson(currentState?: LateralProjectState): void {
+  const recents = loadRecentProjects();
+  const payload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    currentProject: currentState ?? null,
+    recentProjects: recents,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `lateral-calcs-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function importRecentProjectsJson(text: string): {
+  recents: RecentProjectEntry[];
+  importedCount: number;
+  currentProject?: LateralProjectState;
+} {
+  const raw = JSON.parse(text) as {
+    recentProjects?: RecentProjectEntry[];
+    currentProject?: LateralProjectState | null;
+    project?: unknown;
+  };
+  // Single-project JSON fallback
+  if (!Array.isArray(raw.recentProjects) && raw.project) {
+    const single = parseProjectJson(text);
+    const updated = saveRecentProject(single);
+    return { recents: updated, importedCount: 1, currentProject: single };
+  }
+  const incoming = Array.isArray(raw.recentProjects) ? raw.recentProjects : [];
+  const existing = loadRecentProjects();
+  const byId = new Map<string, RecentProjectEntry>();
+  for (const r of existing) byId.set(r.id, r);
+  let importedCount = 0;
+  for (const entry of incoming) {
+    if (!entry || !entry.state || !entry.state.project) continue;
+    const id = entry.id || `${entry.projectNumber ?? ''}::${entry.name ?? 'project'}`.toLowerCase();
+    byId.set(id, { ...entry, id });
+    importedCount++;
+  }
+  const merged = Array.from(byId.values())
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+    .slice(0, MAX_RECENTS);
+  try {
+    window.localStorage.setItem(RECENTS_KEY, JSON.stringify(merged));
+  } catch {
+    // ignore storage quota errors
+  }
+  return {
+    recents: merged,
+    importedCount,
+    currentProject: raw.currentProject ?? undefined,
+  };
+}

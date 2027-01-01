@@ -1,5 +1,17 @@
 import { useState } from 'react';
-import { AlertTriangle, ArrowRight, Check, CheckCircle2, Copy, FileDown, FileSpreadsheet, Printer } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  FileCode2,
+  FileDown,
+  FileSpreadsheet,
+  FolderArchive,
+  Printer,
+  Table2,
+} from 'lucide-react';
 import { BUILDING_CODE_PRESETS, getDesignCriteria } from '../lib/constants';
 import {
   calcGridLine,
@@ -8,7 +20,9 @@ import {
   type ShearCapacityTableResult,
   type WindResult,
 } from '../lib/calculations';
-import { downloadFullLateralPdf, downloadSummaryCsv } from '../lib/export';
+import { downloadCalloutDxf } from '../lib/dxf';
+import { downloadFullLateralPdf, downloadSchedulesPdf, downloadSummaryCsv } from '../lib/export';
+import { exportAllRecentProjectsJson } from '../lib/storage';
 import type { LateralProjectState } from '../lib/types';
 
 interface ExportViewProps {
@@ -82,7 +96,7 @@ export function ExportView({ state, windResult, seismicResult, caps, onReviewGri
               Generates a {pageCount}-page engineering PDF ({bldgLabel} · Summary + Master Grid Plan + 1 sheet per grid line).
             </p>
           </div>
-          <div className="export-toolbar">
+          <div className="export-toolbar" style={{ flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-primary"
@@ -90,6 +104,24 @@ export function ExportView({ state, windResult, seismicResult, caps, onReviewGri
             >
               <FileDown size={16} />
               Full PDF Report ({pageCount} {pageCount === 1 ? 'Page' : 'Pages'})
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => downloadSchedulesPdf(state)}
+              title="One-page sheet-ready SW, HDUE, Boundary Post & Anchor Bolt schedule"
+            >
+              <Table2 size={16} />
+              Schedules PDF
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => downloadCalloutDxf(state)}
+              title="Export DXF annotation overlay on layer S-LATERAL-CALLOUT"
+            >
+              <FileCode2 size={16} />
+              Callout DXF
             </button>
             <button
               type="button"
@@ -105,11 +137,20 @@ export function ExportView({ state, windResult, seismicResult, caps, onReviewGri
               onClick={() => downloadSummaryCsv(state)}
             >
               <FileSpreadsheet size={16} />
-              Export CSV
+              CSV
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => exportAllRecentProjectsJson(state)}
+              title="Backup current & all recent projects to a single JSON file"
+            >
+              <FolderArchive size={16} />
+              Backup All
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
               <Printer size={16} />
-              Print View
+              Print
             </button>
           </div>
         </div>

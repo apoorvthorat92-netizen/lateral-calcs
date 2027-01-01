@@ -419,24 +419,145 @@ export function ShearWallsView({
                   state.project.asceEdition,
                   state.project.buildingCode
                 );
-                const ok = res.windPass && res.seismicPass;
+                const maxOff = Math.max(
+                  0,
+                  ...gl.perfWalls.map((w) => w.offsetFromGridFt ?? 0),
+                  ...gl.segWalls.map((w) => w.offsetFromGridFt ?? 0)
+                );
+                const reasons: string[] = [];
+                if (!res.windPass) reasons.push(`Wind Shear (${fmt(res.windDc, 2)})`);
+                if (!res.seismicPass) reasons.push(`Seismic Shear (${fmt(res.seismicDc, 2)})`);
+                if (!res.holdDown.notRequired && !res.holdDown.selectedModel) reasons.push('HDUE Tension Exceeds');
+                if (!res.holdDown.driftPass) reasons.push('Drift > 2%');
+                if (res.perfWalls.some((w) => w.aspectRatio !== null && w.aspectRatio > 3.5) || res.segWalls.some((w) => w.aspectRatio !== null && w.aspectRatio > 3.5)) {
+                  reasons.push('Aspect Ratio h/b > 3.5');
+                }
+                if (maxOff > 0.75) reasons.push(`Offset ${maxOff.toFixed(1)}′`);
+                const ok = res.windPass && res.seismicPass && (res.holdDown.notRequired || Boolean(res.holdDown.selectedModel));
+                const tooltip = reasons.length > 0 ? `Check: ${reasons.join(' · ')}` : `${gl.name}: PASS`;
                 return (
                   <button
                     key={gl.id}
                     type="button"
+                    title={tooltip}
                     className={`gridline-pill ${activeGl?.id === gl.id ? 'active' : ''}`}
                     onClick={() => setSelectedId(gl.id)}
                   >
                     <span className={`pill-dot ${ok ? 'ok' : 'fail'}`} />
                     <span>{gl.name}</span>
+                    {gl.isInterior && (
+                      <span style={{ fontSize: '0.64rem', fontWeight: 700, color: '#0284c7' }}>INT</span>
+                    )}
                     <span style={{ opacity: 0.72, fontSize: '0.72rem' }}>
-                      {res.effectiveMethod === 'NONE' ? 'EMPTY' : res.effectiveMethod}
+                      {!ok && reasons[0] ? reasons[0] : res.effectiveMethod === 'NONE' ? 'EMPTY' : res.effectiveMethod}
                     </span>
                   </button>
                 );
               })
             )}
           </div>
+
+          {levelGridLines.length > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+                marginTop: 10,
+                padding: '7px 10px',
+                borderRadius: 8,
+                background: 'var(--surface-subtle)',
+                border: '1px solid var(--border)',
+                fontSize: '0.74rem',
+              }}
+            >
+              <strong style={{ color: 'var(--ink-secondary)' }}>Bulk ({activeLevel}):</strong>
+              <select
+                className="compact-select"
+                aria-label="Bulk set SW code on active story"
+                value=""
+                onChange={(e) => {
+                  const code = e.target.value as ShearWallCode;
+                  if (!code) return;
+                  onChange((p) => ({
+                    ...p,
+                    gridLines: p.gridLines.map((g) =>
+                      g.story !== activeLevel
+                        ? g
+                        : {
+                            ...g,
+                            perfWalls: g.perfWalls.map((w) => ({ ...w, swCode: code })),
+                            segWalls: g.segWalls.map((w) => ({ ...w, swCode: code })),
+                          }
+                    ),
+                  }));
+                }}
+              >
+                <option value="">Set all SW#…</option>
+                {SHEAR_WALL_CODES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="compact-select"
+                aria-label="Bulk set wall height on active story"
+                value=""
+                onChange={(e) => {
+                  const h = Number(e.target.value);
+                  if (!h) return;
+                  onChange((p) => ({
+                    ...p,
+                    gridLines: p.gridLines.map((g) =>
+                      g.story !== activeLevel
+                        ? g
+                        : {
+                            ...g,
+                            windHeight1Ft: h,
+                            perfWalls: g.perfWalls.map((w) => ({ ...w, wallHeightFt: h })),
+                            segWalls: g.segWalls.map((w) => ({ ...w, heightFt: h })),
+                          }
+                    ),
+                  }));
+                }}
+              >
+                <option value="">Set all H (ft)…</option>
+                {[8, 9, 10, 12, 14].map((h) => (
+                  <option key={h} value={h}>
+                    {h} ft
+                  </option>
+                ))}
+              </select>
+              <select
+                className="compact-select"
+                aria-label="Bulk set dead load on active story"
+                value=""
+                onChange={(e) => {
+                  if (e.target.value === '') return;
+                  const dl = Number(e.target.value);
+                  onChange((p) => ({
+                    ...p,
+                    gridLines: p.gridLines.map((g) =>
+                      g.story !== activeLevel
+                        ? g
+                        : {
+                            ...g,
+                            perfWalls: g.perfWalls.map((w) => ({ ...w, deadLoadPlf: dl })),
+                            segWalls: g.segWalls.map((w) => ({ ...w, deadLoadPlf: dl })),
+                          }
+                    ),
+                  }));
+                }}
+              >
+                <option value="">Set all DL…</option>
+                <option value="0">0 plf</option>
+                <option value="150">150 plf</option>
+                <option value="300">300 plf</option>
+              </select>
+            </div>
+          )}
         </div>
       </section>
 

@@ -126,6 +126,39 @@ export function GridPlanDiagram({
                   <circle cx={padX + boxW - 2} cy={y} r="4.2" fill="#ea580c" stroke="#fff" strokeWidth="1.2" />
                 </>
               )}
+              {/* Offset wall visual indicator if any wall is offset > 0.75 ft from this grid */}
+              {gl && (() => {
+                const maxOff = Math.max(
+                  0,
+                  ...gl.perfWalls.map((w) => w.offsetFromGridFt ?? 0),
+                  ...gl.segWalls.map((w) => w.offsetFromGridFt ?? 0)
+                );
+                if (maxOff <= 0.75) return null;
+                const dy = Math.min(10, Math.max(6, maxOff * 2.5));
+                return (
+                  <g>
+                    <line
+                      x1={padX + 18}
+                      y1={y + dy}
+                      x2={padX + boxW - 18}
+                      y2={y + dy}
+                      stroke="#d97706"
+                      strokeWidth="2.2"
+                      strokeDasharray="4 2.5"
+                    />
+                    <text
+                      x={padX + boxW - 18}
+                      y={y + dy + 9}
+                      fontSize="7.5"
+                      fontWeight="700"
+                      fill="#b45309"
+                      textAnchor="end"
+                    >
+                      Offset {maxOff.toFixed(1)}′
+                    </text>
+                  </g>
+                );
+              })()}
               {/* Left Grid Bubble */}
               <circle
                 cx={padX - 26}
@@ -189,6 +222,29 @@ export function GridPlanDiagram({
                   <circle cx={x} cy={padY + boxH - 2} r="4.2" fill="#ea580c" stroke="#fff" strokeWidth="1.2" />
                 </>
               )}
+              {/* Offset wall visual indicator if any wall is offset > 0.75 ft from this grid */}
+              {gl && (() => {
+                const maxOff = Math.max(
+                  0,
+                  ...gl.perfWalls.map((w) => w.offsetFromGridFt ?? 0),
+                  ...gl.segWalls.map((w) => w.offsetFromGridFt ?? 0)
+                );
+                if (maxOff <= 0.75) return null;
+                const dx = Math.min(10, Math.max(6, maxOff * 2.5));
+                return (
+                  <g>
+                    <line
+                      x1={x + dx}
+                      y1={padY + 14}
+                      x2={x + dx}
+                      y2={padY + boxH - 14}
+                      stroke="#d97706"
+                      strokeWidth="2.2"
+                      strokeDasharray="4 2.5"
+                    />
+                  </g>
+                );
+              })()}
               {/* Top Grid Bubble */}
               <circle
                 cx={x}
@@ -214,7 +270,7 @@ export function GridPlanDiagram({
 
         {/* Compact legend */}
         <text x={W / 2} y={H - 8} fontSize="9.5" fill="#64748b" textAnchor="middle">
-          Horizontal: A, B, C… · Vertical: 1, 2, 3… · Orange = HDUE
+          Horizontal: A, B, C… · Vertical: 1, 2, 3… · Orange = HDUE · Amber = Offset
         </text>
       </svg>
     </div>

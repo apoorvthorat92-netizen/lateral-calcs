@@ -142,6 +142,76 @@ export function ProjectSetupView({
                 />
               </div>
             </div>
+            <div className="grid-4" style={{ marginTop: 12 }}>
+              <div className="field-group">
+                <label htmlFor="proj-firm" className="field-label">
+                  Firm Name (PDF Header)
+                </label>
+                <input
+                  id="proj-firm"
+                  className="text-input"
+                  value={project.firmName ?? ''}
+                  onChange={(e) =>
+                    onChange((p) => ({
+                      ...p,
+                      project: { ...p.project, firmName: e.target.value },
+                    }))
+                  }
+                  placeholder="Optional firm name"
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="proj-initials" className="field-label">
+                  Engineer Initials
+                </label>
+                <input
+                  id="proj-initials"
+                  className="text-input mono"
+                  value={project.engineerInitials ?? ''}
+                  onChange={(e) =>
+                    onChange((p) => ({
+                      ...p,
+                      project: { ...p.project, engineerInitials: e.target.value },
+                    }))
+                  }
+                  placeholder="e.g., A.T."
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="proj-lic" className="field-label">
+                  License / Stamp #
+                </label>
+                <input
+                  id="proj-lic"
+                  className="text-input mono"
+                  value={project.licenseNumber ?? ''}
+                  onChange={(e) =>
+                    onChange((p) => ({
+                      ...p,
+                      project: { ...p.project, licenseNumber: e.target.value },
+                    }))
+                  }
+                  placeholder="e.g., PE #12345"
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="proj-rev" className="field-label">
+                  Revision Date
+                </label>
+                <input
+                  id="proj-rev"
+                  className="text-input mono"
+                  value={project.revisionDate ?? ''}
+                  onChange={(e) =>
+                    onChange((p) => ({
+                      ...p,
+                      project: { ...p.project, revisionDate: e.target.value },
+                    }))
+                  }
+                  placeholder="e.g., Rev 1 · 2027-01-01"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="divider" />

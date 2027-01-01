@@ -3,6 +3,7 @@ import { createDefaultState } from './constants';
 import {
   analyzeDxfFloorPlan,
   buildAutoDesignedState,
+  generateCalloutDxf,
   generateSampleDxfString,
   parseDxfString,
   pickDefaultLayer,
@@ -118,5 +119,30 @@ describe('DXF parser & auto-design (S-Grids / S-Bearingwalls)', () => {
     expect(gridB!.isInterior).toBe(true);
     expect(gridB!.segWalls[0].isInterior).toBe(true);
     expect(gridB!.segWalls[0].offsetFromGridFt).toBeCloseTo(2.5, 2);
+  });
+
+  it('supports PERF_AUTO import mode and exports S-LATERAL-CALLOUT DXF', () => {
+    const parsed = parseDxfString(generateSampleDxfString(), 'sample.dxf');
+    const plan = analyzeDxfFloorPlan(parsed, {
+      gridLayer: 'S-Grids',
+      wallLayer: 'S-Bearingwalls',
+      unit: 'ft',
+    });
+
+    const auto = buildAutoDesignedState(
+      createDefaultState(),
+      { 'First Story': plan },
+      { defaultWallHeightFt: 9, autoSelectSw: true, importMode: 'PERF_AUTO' }
+    );
+    const gridA = auto.nextState.gridLines.find((g) => g.name === 'GRID A');
+    expect(gridA).toBeDefined();
+    expect(gridA!.method).toBe('PERF');
+    expect(gridA!.perfWalls.length).toBe(1);
+    expect(gridA!.perfWalls[0].perfLengthFt).toBeCloseTo(40, 1);
+    expect(gridA!.perfWalls[0].fullHeightLengthFt).toBeCloseTo(26, 1);
+
+    const callout = generateCalloutDxf(auto.nextState);
+    expect(callout).toContain('S-LATERAL-CALLOUT');
+    expect(callout).toContain('L1:');
   });
 });

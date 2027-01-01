@@ -36,16 +36,24 @@ function drawHeader(doc: jsPDF, state: LateralProjectState, subtitle: string, pa
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
-  doc.text('LATERAL CALCS — WOOD-FRAME LATERAL DESIGN', 14, 8.5);
+  const titlePrefix = state.project.firmName?.trim()
+    ? `${state.project.firmName.trim().toUpperCase()} — `
+    : '';
+  doc.text(`${titlePrefix}LATERAL CALCS`, 14, 8.5);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.text(subtitle, 14, 14);
-  doc.text(
-    `${state.project.projectNumber || ''} ${state.project.name || ''}  |  Page ${pageNum} of ${totalPages}`,
-    w - 14,
-    11,
-    { align: 'right' }
-  );
+  const rightTop = `${state.project.projectNumber || ''} ${state.project.name || ''}  |  Page ${pageNum} of ${totalPages}`;
+  doc.text(rightTop, w - 14, 8.5, { align: 'right' });
+  const stampBits = [
+    state.project.engineerInitials?.trim() ? `By: ${state.project.engineerInitials.trim()}` : '',
+    state.project.licenseNumber?.trim() ? state.project.licenseNumber.trim() : '',
+    state.project.revisionDate?.trim() ? state.project.revisionDate.trim() : '',
+  ].filter(Boolean);
+  if (stampBits.length > 0) {
+    doc.setFontSize(7.2);
+    doc.text(stampBits.join('  ·  '), w - 14, 14, { align: 'right' });
+  }
   doc.setTextColor(15, 23, 42);
 }
 
@@ -735,4 +743,103 @@ export function downloadSummaryCsv(state: LateralProjectState): void {
   a.download = `${safeSlug(state.project.projectNumber || state.project.name)}-lateral-summary.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Generates a sheet-ready Structural Schedules PDF containing:
+ * 1) Shear Wall Schedule (SW0-SW7)
+ * 2) Hold-Down (HDUE), Boundary Post & Sill Anchor Bolt Schedule
+ */
+export function downloadSchedulesPdf(state: LateralProjectState): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+  const windRes = calcWindPressure(state.wind, state.project.asceEdition);
+  const seisRes = calcSeismicLoads(state.seismic, state.project.asceEdition);
+  const caps = calcShearCapacities(state.shearConfig);
+
+  drawHeader(doc, state, 'Structural Schedules — Shear Walls, HDUE Hold-Downs & Anchor Bolts', 1, 1);
+
+  let y = 24;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.text(`1. SHEAR WALL SCHEDULE (Framing SG = ${state.shearConfig.specificGravity}, Factor = ${caps.sgFactor.toFixed(2)})`, 14, y);
+  y += 2.5;
+  autoTable(doc, {
+    startY: y,
+    theme: 'grid',
+    headStyles: { fillColor: [15, 23, 42] },
+    styles: { fontSize: 7.4, cellPadding: 1.8 },
+    head: [['Code', 'Blocked', 'Sheathing & Nailing Description', 'Seis ASD (plf)', 'Wind ASD (plf)']],
+    body: caps.walls
+      .filter((w) => w.side1Nominal > 0 || w.side2Nominal > 0)
+      .map((w) => [
+        w.code,
+        w.blocked ? 'Yes' : 'No',
+        w.description,
+        fmt(w.seismicAsdPlf, 0),
+        fmt(w.windAsdPlf, 0),
+      ]),
+  });
+
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.text('2. GRID LINE HOLD-DOWN (HDUE), BOUNDARY POST & ANCHOR BOLT SCHEDULE', 14, y);
+  y += 2.5;
+
+  const gridRows = state.gridLines.map((gl) => {
+    const r = calcGridLine(
+      gl,
+      windRes.designPressurePsf,
+      seisRes,
+      caps,
+      state.seismic.sds,
+      state.seismic.sdc,
+      state.project.sdpwsEdition,
+      state.project.asceEdition,
+      state.project.buildingCode
+    );
+    const post = calcBoundaryPost(
+      r.holdDown.compressionForceCLb,
+      r.holdDown.wallHeightFt || 9,
+      caps.sgFactor >= 1.0,
+      r.holdDown.selectedModel
+    );
+    const fnd = getFoundationCheck(r.holdDown.selectedModel);
+    const isInt =
+      Boolean(gl.isInterior) ||
+      gl.perfWalls.some((w) => w.isInterior) ||
+      gl.segWalls.some((w) => w.isInterior);
+    const maxOff = Math.max(
+      0,
+      ...gl.perfWalls.map((w) => w.offsetFromGridFt ?? 0),
+      ...gl.segWalls.map((w) => w.offsetFromGridFt ?? 0)
+    );
+    const tags = [isInt ? 'INT' : '', maxOff > 0.75 ? `OFF ${maxOff.toFixed(1)}'` : ''].filter(Boolean);
+    const swCodes = Array.from(
+      new Set([...r.perfWalls.map((w) => w.swCode), ...r.segWalls.map((w) => w.swCode)])
+    ).join('/') || '—';
+    return [
+      tags.length ? `${gl.name}\n[${tags.join(', ')}]` : gl.name,
+      gl.story.replace(' Story', ''),
+      swCodes,
+      r.holdDown.selectedModel ?? (r.holdDown.notRequired ? 'None' : 'EXCEEDS'),
+      fmt(r.holdDown.tensionForceTLb, 0),
+      post.label,
+      fnd ? `${fnd.embedIn}" / ${fnd.minFootingWidthIn}"` : '—',
+      `${r.holdDown.anchorBoltCount}× ${r.holdDown.anchorBoltSize} @ ${fmt(r.holdDown.anchorBoltSpacingFt, 1)}'`,
+      r.windPass && r.seismicPass ? 'PASS' : 'FAIL',
+    ];
+  });
+
+  autoTable(doc, {
+    startY: y,
+    theme: 'grid',
+    headStyles: { fillColor: [15, 23, 42] },
+    styles: { fontSize: 6.9, cellPadding: 1.6 },
+    head: [['Grid', 'Story', 'SW', 'HDUE Tie', 'T (lb)', 'Boundary Post', 'Embed/Ftg', 'Sill Anchors', 'Status']],
+    body: gridRows.length > 0 ? gridRows : [['—', '—', '—', '—', '—', '—', '—', '—', '—']],
+  });
+
+  const slug = safeSlug(state.project.projectNumber || state.project.name);
+  doc.save(`${slug}-schedules.pdf`);
 }

@@ -38,6 +38,10 @@ export interface ProjectInfo {
   address: string;
   designer: string;
   date: string;
+  firmName?: string;
+  engineerInitials?: string;
+  licenseNumber?: string;
+  revisionDate?: string;
   buildingCode: BuildingCodeEdition;
   asceEdition: AsceEdition;
   sdpwsEdition: SdpwsEdition;
