@@ -193,30 +193,7 @@ export function LoadsView({ state, windResult, seismicResult, onChange }: LoadsV
             </div>
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-              gap: 14,
-            }}
-          >
-            <div className="field-group">
-              <label htmlFor="loads-wind-v" className="field-label">
-                Wind Speed, V (mph)
-              </label>
-              <input
-                id="loads-wind-v"
-                type="number"
-                className="text-input mono"
-                value={wind.windSpeedMph}
-                onChange={(e) =>
-                  onChange((p) => ({
-                    ...p,
-                    wind: { ...p.wind, windSpeedMph: Number(e.target.value) || 0 },
-                  }))
-                }
-              />
-            </div>
+          <div className="grid-4">
             <div className="field-group">
               <label htmlFor="mwfrs-l" className="field-label">
                 Building Length (ft)
