@@ -1,6 +1,7 @@
 import { calcGridLine, calcSeismicLoads, calcShearCapacities, calcWindPressure, computeAxisTributaries } from './calculations';
 import { createId } from './storage';
 import type {
+  DeadLoadRow,
   GridAxisDef,
   GridLineItem,
   LateralProjectState,
@@ -76,6 +77,8 @@ export interface AnalyzedDxfPlan {
   unmatchedWalls: Array<{ x1Ft: number; y1Ft: number; x2Ft: number; y2Ft: number; isInterior: boolean }>;
   offsetWallCount: number;
   interiorWallCount: number;
+  exteriorWallLf: number; // Total LF of all walls on primary/bearing layer (matched + unmatched)
+  interiorWallLf: number; // Total LF of all walls on interior/nonbearing layer (matched + unmatched)
   warnings: string[];
 }
 
@@ -700,6 +703,19 @@ export function analyzeDxfFloorPlan(
   const minY = allYs.length > 0 ? Math.min(...allYs) : 0;
   const maxY = allYs.length > 0 ? Math.max(...allYs) : 30;
 
+  let exteriorWallLf = 0;
+  let interiorWallLf = 0;
+  for (const w of matchedWalls) {
+    const len = Math.hypot(w.x2Ft - w.x1Ft, w.y2Ft - w.y1Ft);
+    if (w.isInterior) interiorWallLf += len;
+    else exteriorWallLf += len;
+  }
+  for (const w of unmatchedWalls) {
+    const len = Math.hypot(w.x2Ft - w.x1Ft, w.y2Ft - w.y1Ft);
+    if (w.isInterior) interiorWallLf += len;
+    else exteriorWallLf += len;
+  }
+
   return {
     unit: opts.unit,
     scaleToFt,
@@ -712,6 +728,8 @@ export function analyzeDxfFloorPlan(
     unmatchedWalls,
     offsetWallCount,
     interiorWallCount,
+    exteriorWallLf: Number(exteriorWallLf.toFixed(1)),
+    interiorWallLf: Number(interiorWallLf.toFixed(1)),
     warnings,
   };
 }
@@ -721,6 +739,7 @@ export interface AutoDesignResult {
   importedGridCount: number;
   passingCount: number;
   failingCount: number;
+  deadLoadSummary?: string;
 }
 
 /**
@@ -921,6 +940,79 @@ export function buildAutoDesignedState(
     }
   }
 
+  const h = Math.max(4, opts.defaultWallHeightFt || 9);
+  const halfH = Number((h / 2).toFixed(2));
+  const bldgL = Number(primaryPlan.totalWidthFt.toFixed(1)) || prevState.wind.lengthFt;
+  const bldgW = Number(primaryPlan.totalHeightFt.toFixed(1)) || prevState.wind.widthFt;
+
+  const p1 = levelPlans['First Story'];
+  const p2 = levelPlans['Second Story'];
+  const p3 = levelPlans['Third Story'];
+
+  const makeDiaphragmLoads = (
+    topSource: 'Roof' | 'Floor Diaphragm',
+    extLf: number,
+    intLf: number,
+    preserveSnow = false
+  ) => {
+    const rows: DeadLoadRow[] = [
+      { id: createId('dl'), source: topSource, lengthFt: bldgL, widthFt: bldgW },
+    ];
+    if (preserveSnow) {
+      const existingSnow = prevState.seismic.roofLoads.find((r) => r.source === 'Roof - Snow');
+      if (existingSnow) rows.push(existingSnow);
+    }
+    if (extLf > 0) {
+      rows.push({
+        id: createId('dl'),
+        source: 'Exterior Walls',
+        lengthFt: Number(extLf.toFixed(1)),
+        widthFt: halfH,
+      });
+    }
+    if (intLf > 0) {
+      rows.push({
+        id: createId('dl'),
+        source: 'Interior Walls',
+        lengthFt: Number(intLf.toFixed(1)),
+        widthFt: halfH,
+      });
+    }
+    return rows;
+  };
+
+  let roofLoads = prevState.seismic.roofLoads;
+  let upperFloorLoads = prevState.seismic.upperFloorLoads;
+  let secondFloorLoads = prevState.seismic.secondFloorLoads;
+  const summaryParts: string[] = [];
+
+  if (stories === 'One Story' && p1) {
+    roofLoads = makeDiaphragmLoads('Roof', p1.exteriorWallLf, p1.interiorWallLf, true);
+    summaryParts.push(`Roof: ${p1.exteriorWallLf} LF ext / ${p1.interiorWallLf} LF int`);
+  } else if (stories === 'Two Stories') {
+    const topExt = p2?.exteriorWallLf ?? p1?.exteriorWallLf ?? 0;
+    const topInt = p2?.interiorWallLf ?? p1?.interiorWallLf ?? 0;
+    const botExt = p1?.exteriorWallLf ?? topExt;
+    const botInt = p1?.interiorWallLf ?? topInt;
+    roofLoads = makeDiaphragmLoads('Roof', topExt, topInt, true);
+    upperFloorLoads = makeDiaphragmLoads('Floor Diaphragm', topExt + botExt, topInt + botInt);
+    summaryParts.push(`Roof: ${topExt} LF ext / ${topInt} LF int`);
+    summaryParts.push(`2nd Flr: ${(topExt + botExt).toFixed(1)} LF ext / ${(topInt + botInt).toFixed(1)} LF int`);
+  } else if (stories === 'Three Stories') {
+    const l3Ext = p3?.exteriorWallLf ?? 0;
+    const l3Int = p3?.interiorWallLf ?? 0;
+    const l2Ext = p2?.exteriorWallLf ?? l3Ext;
+    const l2Int = p2?.interiorWallLf ?? l3Int;
+    const l1Ext = p1?.exteriorWallLf ?? l2Ext;
+    const l1Int = p1?.interiorWallLf ?? l2Int;
+    roofLoads = makeDiaphragmLoads('Roof', l3Ext, l3Int, true);
+    upperFloorLoads = makeDiaphragmLoads('Floor Diaphragm', l3Ext + l2Ext, l3Int + l2Int);
+    secondFloorLoads = makeDiaphragmLoads('Floor Diaphragm', l2Ext + l1Ext, l2Int + l1Int);
+    summaryParts.push(`Roof: ${l3Ext} LF ext / ${l3Int} LF int`);
+    summaryParts.push(`3rd Flr: ${(l3Ext + l2Ext).toFixed(1)} LF ext / ${(l3Int + l2Int).toFixed(1)} LF int`);
+    summaryParts.push(`2nd Flr: ${(l2Ext + l1Ext).toFixed(1)} LF ext / ${(l2Int + l1Int).toFixed(1)} LF int`);
+  }
+
   return {
     nextState: {
       ...prevState,
@@ -932,6 +1024,9 @@ export function buildAutoDesignedState(
       seismic: {
         ...prevState.seismic,
         stories,
+        roofLoads,
+        upperFloorLoads,
+        secondFloorLoads,
       },
       gridPlan: {
         horizontalGrids: horizontalGrids.length >= 2 ? horizontalGrids : prevState.gridPlan.horizontalGrids,
@@ -942,6 +1037,7 @@ export function buildAutoDesignedState(
     importedGridCount: builtGridLines.length,
     passingCount,
     failingCount,
+    deadLoadSummary: summaryParts.length > 0 ? summaryParts.join(' · ') : undefined,
   };
 }
 

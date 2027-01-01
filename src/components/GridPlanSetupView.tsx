@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, FileUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import {
   calcGridLine,
   computeAxisTributaries,
@@ -9,7 +9,6 @@ import {
 } from '../lib/calculations';
 import { createId } from '../lib/storage';
 import type { GridAxisDef, LateralProjectState, StoryLevel } from '../lib/types';
-import { DxfImportModal } from './DxfImportModal';
 import { extractGridTag } from './GridPlanDiagram';
 
 interface GridPlanSetupViewProps {
@@ -41,8 +40,6 @@ export function GridPlanSetupView({
   onChange,
 }: GridPlanSetupViewProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
-  const [showDxfModal, setShowDxfModal] = useState(false);
-  const [dxfSummary, setDxfSummary] = useState<string | null>(null);
 
   const horizSummary = computeAxisTributaries(state.gridPlan.horizontalGrids);
   const vertSummary = computeAxisTributaries(state.gridPlan.verticalGrids);
@@ -207,24 +204,11 @@ export function GridPlanSetupView({
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              id="btn-import-dxf"
-              className="btn btn-primary btn-sm"
-              onClick={() => setShowDxfModal(true)}
-            >
-              <FileUp size={14} /> Import DXF Plans
-            </button>
             <span className="status-badge ok">Auto-Synced</span>
           </div>
         </div>
 
         <div className="panel-body">
-          {dxfSummary && (
-            <div className="workspace-toast ok" role="status">
-              {dxfSummary}
-            </div>
-          )}
           {/* Level Tabs */}
           <div className="level-tabs" role="tablist" aria-label="Story levels">
             {availableLevels.map((lvl) => {
@@ -737,20 +721,6 @@ export function GridPlanSetupView({
           </div>
         </div>
       </section>
-
-      {showDxfModal && (
-        <DxfImportModal
-          state={state}
-          onClose={() => setShowDxfModal(false)}
-          onApply={(res) => {
-            onChange(() => res.nextState);
-            setShowDxfModal(false);
-            setDxfSummary(
-              `Imported ${res.importedGridCount} grid line${res.importedGridCount === 1 ? '' : 's'} from DXF — ${res.passingCount} PASS, ${res.failingCount} need review. Click any grid below to verify.`
-            );
-          }}
-        />
-      )}
     </div>
   );
 }

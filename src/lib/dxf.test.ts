@@ -145,4 +145,55 @@ describe('DXF parser & auto-design (S-Grids / S-Bearingwalls)', () => {
     expect(callout).toContain('S-LATERAL-CALLOUT');
     expect(callout).toContain('L1:');
   });
+
+  it('computes exterior and interior wall LF and populates seismic dead load rows (h/2)', () => {
+    const dxf = [
+      '0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '2', '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'ENTITIES',
+      '0', 'LINE', '8', 'S-Grids', '10', '0', '20', '20', '11', '30', '21', '20',
+      '0', 'TEXT', '8', 'S-Grids', '10', '-2', '20', '20', '40', '1.5', '1', 'A',
+      '0', 'LINE', '8', 'S-Grids', '10', '0', '20', '0', '11', '30', '21', '0',
+      '0', 'TEXT', '8', 'S-Grids', '10', '-2', '20', '0', '40', '1.5', '1', 'B',
+      '0', 'LINE', '8', 'S-Grids', '10', '0', '20', '0', '11', '0', '21', '20',
+      '0', 'TEXT', '8', 'S-Grids', '10', '0', '20', '22', '40', '1.5', '1', '1',
+      '0', 'LINE', '8', 'S-Grids', '10', '30', '20', '0', '11', '30', '21', '20',
+      '0', 'TEXT', '8', 'S-Grids', '10', '30', '20', '22', '40', '1.5', '1', '2',
+      // 30 ft + 20 ft = 50 LF exterior
+      '0', 'LINE', '8', 'S-Bearingwalls', '10', '0', '20', '20', '11', '30', '21', '20',
+      '0', 'LINE', '8', 'S-Bearingwalls', '10', '0', '20', '0', '11', '0', '21', '20',
+      // 12 ft matched + 10 ft unmatched = 22 LF interior
+      '0', 'LINE', '8', 'S-nonbearing', '10', '5', '20', '2.5', '11', '17', '21', '2.5',
+      '0', 'LINE', '8', 'S-nonbearing', '10', '5', '20', '10', '11', '15', '21', '10',
+      '0', 'ENDSEC', '0', 'EOF',
+    ].join('\n');
+
+    const parsed = parseDxfString(dxf, 'dl-test.dxf');
+    const plan = analyzeDxfFloorPlan(parsed, {
+      gridLayer: 'S-Grids',
+      wallLayer: 'S-Bearingwalls',
+      interiorWallLayer: 'S-nonbearing',
+      unit: 'ft',
+    });
+
+    expect(plan.exteriorWallLf).toBeCloseTo(50, 1);
+    expect(plan.interiorWallLf).toBeCloseTo(22, 1);
+
+    const auto = buildAutoDesignedState(
+      createDefaultState(),
+      { 'First Story': plan, 'Second Story': plan },
+      { defaultWallHeightFt: 10, autoSelectSw: true }
+    );
+
+    const roofExt = auto.nextState.seismic.roofLoads.find((r) => r.source === 'Exterior Walls');
+    const roofInt = auto.nextState.seismic.roofLoads.find((r) => r.source === 'Interior Walls');
+    const flrExt = auto.nextState.seismic.upperFloorLoads.find((r) => r.source === 'Exterior Walls');
+    const flrInt = auto.nextState.seismic.upperFloorLoads.find((r) => r.source === 'Interior Walls');
+
+    expect(roofExt?.lengthFt).toBeCloseTo(50, 1);
+    expect(roofExt?.widthFt).toBeCloseTo(5, 1); // h/2
+    expect(roofInt?.lengthFt).toBeCloseTo(22, 1);
+    expect(flrExt?.lengthFt).toBeCloseTo(100, 1); // 2nd + 1st ext
+    expect(flrInt?.lengthFt).toBeCloseTo(44, 1); // 2nd + 1st int
+    expect(auto.deadLoadSummary).toContain('50 LF ext');
+  });
 });

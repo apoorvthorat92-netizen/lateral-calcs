@@ -1,4 +1,6 @@
-import { BookOpen, Compass, Layers, Shield, Wind } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, Compass, FileUp, Layers, Shield, Wind } from 'lucide-react';
+import { DxfImportModal } from './DxfImportModal';
 import {
   ASCE_LABELS,
   BUILDING_CODE_PRESETS,
@@ -46,6 +48,8 @@ export function ProjectSetupView({
   onNext,
 }: ProjectSetupViewProps) {
   const { project, wind, seismic, shearConfig } = state;
+  const [showDxfModal, setShowDxfModal] = useState(false);
+  const [dxfSummary, setDxfSummary] = useState<string | null>(null);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
@@ -56,11 +60,19 @@ export function ProjectSetupView({
               Step 1 — One-Time Project Setup
             </h2>
             <p className="field-hint">
-              Configure project info, wind/seismic parameters, and framing species once. Every
-              calculation tab and PDF report updates automatically.
+              Configure project info, upload optional DXF floor plans (auto-populates grids, shear
+              walls &amp; seismic dead loads), and set wind/seismic parameters once.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              id="btn-import-dxf"
+              className="btn btn-primary btn-sm"
+              onClick={() => setShowDxfModal(true)}
+            >
+              <FileUp size={14} /> Upload DXF Plans
+            </button>
             <span className="data-version-tag">
               Wind ASD: {windPressurePsf.toFixed(1)} psf
             </span>
@@ -69,6 +81,11 @@ export function ProjectSetupView({
         </div>
 
         <div className="panel-body">
+          {dxfSummary && (
+            <div className="workspace-toast ok" role="status">
+              {dxfSummary}
+            </div>
+          )}
           {/* 1. Project Information */}
           <div>
             <h3 className="section-title">1. Project Number &amp; Details</h3>
@@ -710,6 +727,20 @@ export function ProjectSetupView({
           </div>
         </div>
       </section>
+
+      {showDxfModal && (
+        <DxfImportModal
+          state={state}
+          onClose={() => setShowDxfModal(false)}
+          onApply={(res) => {
+            onChange(() => res.nextState);
+            setShowDxfModal(false);
+            setDxfSummary(
+              `Imported ${res.importedGridCount} grid line${res.importedGridCount === 1 ? '' : 's'} (${res.passingCount} PASS, ${res.failingCount} review)${res.deadLoadSummary ? ` · Seismic wall DL updated — ${res.deadLoadSummary}` : ''}.`
+            );
+          }}
+        />
+      )}
     </div>
   );
 }
