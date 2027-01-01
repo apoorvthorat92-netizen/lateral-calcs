@@ -24,6 +24,12 @@ export function loadProjectState(): LateralProjectState {
         secondFloorLoads: parsed.seismic?.secondFloorLoads ?? def.seismic.secondFloorLoads,
       },
       shearConfig: { ...def.shearConfig, ...(parsed.shearConfig ?? {}) },
+      gridPlan:
+        parsed.gridPlan &&
+        Array.isArray(parsed.gridPlan.horizontalGrids) &&
+        Array.isArray(parsed.gridPlan.verticalGrids)
+          ? parsed.gridPlan
+          : def.gridPlan,
       gridLines: Array.isArray(parsed.gridLines) ? parsed.gridLines : def.gridLines,
       lrpItems: Array.isArray(parsed.lrpItems) ? parsed.lrpItems : def.lrpItems,
     };
@@ -71,6 +77,12 @@ export function parseProjectJson(text: string): LateralProjectState {
       secondFloorLoads: parsed.seismic.secondFloorLoads ?? [],
     },
     shearConfig: { ...def.shearConfig, ...(parsed.shearConfig ?? {}) },
+    gridPlan:
+      parsed.gridPlan &&
+      Array.isArray(parsed.gridPlan.horizontalGrids) &&
+      Array.isArray(parsed.gridPlan.verticalGrids)
+        ? parsed.gridPlan
+        : def.gridPlan,
     gridLines: Array.isArray(parsed.gridLines) ? parsed.gridLines : [],
     lrpItems: Array.isArray(parsed.lrpItems) ? parsed.lrpItems : [],
   };

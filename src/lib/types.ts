@@ -144,11 +144,23 @@ export interface LrpItem {
   windPressurePsf: number | null; // null => use calculated wind pressure
 }
 
+export interface GridAxisDef {
+  id: string;
+  label: string; // e.g., "A", "B", "C" or "1", "2", "3"
+  spacingToNextFt: number; // distance to next grid line (unused/0 for last grid)
+}
+
+export interface GridPlanData {
+  horizontalGrids: GridAxisDef[]; // A, B, C... (top to bottom)
+  verticalGrids: GridAxisDef[]; // 1, 2, 3... (left to right)
+}
+
 export interface LateralProjectState {
   project: ProjectInfo;
   wind: WindInputs;
   seismic: SeismicInputs;
   shearConfig: ShearCapacityInputs;
+  gridPlan: GridPlanData;
   gridLines: GridLineItem[];
   lrpItems: LrpItem[];
 }

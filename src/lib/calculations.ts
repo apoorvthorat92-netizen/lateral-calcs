@@ -21,6 +21,7 @@ import type {
   AsceEdition,
   BuildingCodeEdition,
   DeadLoadRow,
+  GridAxisDef,
   GridLineItem,
   LrpItem,
   PerfWallRow,
@@ -754,4 +755,34 @@ export function calcLrp(item: LrpItem, projectWindPsf: number): LrpResult {
     totalCapacityLb,
     pass: totalCapacityLb > windForceLb,
   };
+}
+
+// ---------------------------------------------------------------------------
+// 7. GRID PLAN TRIBUTARY CALCULATOR (spacing between grids -> tributary width)
+// ---------------------------------------------------------------------------
+export interface AxisTributary extends GridAxisDef {
+  positionFt: number;
+  tributaryWidthFt: number;
+}
+
+export interface AxisSummary {
+  totalSpanFt: number;
+  items: AxisTributary[];
+}
+
+export function computeAxisTributaries(axes: GridAxisDef[]): AxisSummary {
+  const n = axes.length;
+  if (n === 0) return { totalSpanFt: 0, items: [] };
+
+  let pos = 0;
+  const items: AxisTributary[] = axes.map((ax, i) => {
+    const prevGap = i > 0 ? Math.max(0, axes[i - 1].spacingToNextFt) : 0;
+    const nextGap = i < n - 1 ? Math.max(0, ax.spacingToNextFt) : 0;
+    const tributaryWidthFt = prevGap / 2 + nextGap / 2;
+    const positionFt = pos;
+    if (i < n - 1) pos += nextGap;
+    return { ...ax, positionFt, tributaryWidthFt };
+  });
+
+  return { totalSpanFt: pos, items };
 }

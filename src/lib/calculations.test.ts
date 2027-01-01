@@ -7,6 +7,7 @@ import {
   calcSeismicLoads,
   calcShearCapacities,
   calcWindPressure,
+  computeAxisTributaries,
 } from './calculations';
 import { createDefaultState } from './constants';
 
@@ -169,5 +170,19 @@ describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
     const dfRes = calcGridLine(gl, 17.2, seis, dfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
     expect(dfRes.holdDown.selectedModel).toBe('HDUE3-SDS3');
     expect(dfRes.holdDown.selectedCapacityLb).toBe(3790);
+  });
+
+  it('computes grid tributary widths and total span from bay spacings', () => {
+    const res = computeAxisTributaries([
+      { id: '1', label: 'A', spacingToNextFt: 16 },
+      { id: '2', label: 'B', spacingToNextFt: 24 },
+      { id: '3', label: 'C', spacingToNextFt: 0 },
+    ]);
+    expect(res.totalSpanFt).toBe(40);
+    expect(res.items[0].tributaryWidthFt).toBe(8);
+    expect(res.items[1].tributaryWidthFt).toBe(20);
+    expect(res.items[2].tributaryWidthFt).toBe(12);
+    expect(res.items[1].positionFt).toBe(16);
+    expect(res.items[2].positionFt).toBe(40);
   });
 });

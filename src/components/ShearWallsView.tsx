@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Anchor, Copy, Plus, Trash2 } from 'lucide-react';
+import { Anchor, ArrowLeft, Copy, Plus, Trash2 } from 'lucide-react';
 import {
   SHEAR_WALL_CODES,
   STORY_LEVEL_OPTIONS,
@@ -7,11 +7,13 @@ import {
 import {
   calcGridLine,
   calcLrp,
+  computeAxisTributaries,
   type SeismicResult,
   type ShearCapacityTableResult,
 } from '../lib/calculations';
 import { createId } from '../lib/storage';
 import { extractGridTag, GridPlanDiagram } from './GridPlanDiagram';
+import { GridPlanSetupView } from './GridPlanSetupView';
 import { GridWallDiagram } from './GridWallDiagram';
 import type {
   GridLineItem,
@@ -56,10 +58,93 @@ export function ShearWallsView({
     state.gridLines[0]?.story ?? 'First Story'
   );
   const [selectedId, setSelectedId] = useState<string>(state.gridLines[0]?.id ?? '');
+  const [subView, setSubView] = useState<'plan' | 'design'>('plan');
 
   const levelGridLines = state.gridLines.filter((g) => g.story === activeLevel);
   const activeGl =
     levelGridLines.find((g) => g.id === selectedId) ?? levelGridLines[0] ?? null;
+
+  const levelPrefixFor = (lvl: StoryLevel) =>
+    lvl === 'First Story' ? '1ST FLOOR' : lvl === 'Second Story' ? '2ND FLOOR' : '3RD FLOOR';
+
+  const handleOpenGrid = (tag: string, axis: 'H' | 'V', tribWidthFt: number, totalSpanFt: number) => {
+    const cleanTag = tag.trim().toUpperCase();
+    const existing = state.gridLines.find(
+      (g) => g.story === activeLevel && extractGridTag(g.name) === cleanTag
+    );
+    if (existing) {
+      setSelectedId(existing.id);
+      setSubView('design');
+      return;
+    }
+    const method: WallMethod = axis === 'H' ? 'PERF' : 'SEG';
+    const newId = createId('gl');
+    const newGl: GridLineItem = {
+      id: newId,
+      name: `${levelPrefixFor(activeLevel)} GRID ${cleanTag}`,
+      method,
+      story: activeLevel,
+      windHeight1Ft: 14,
+      windWidth1Ft: Number(tribWidthFt.toFixed(2)),
+      windHeight2Ft: 0,
+      windWidth2Ft: 0,
+      totalBuildingWidthFt: Number(totalSpanFt.toFixed(2)) || state.wind.widthFt || 40,
+      seismicTribWidthFt: Number(tribWidthFt.toFixed(2)),
+      perfWalls:
+        method === 'PERF'
+          ? [
+              {
+                id: createId('pw'),
+                swCode: 'SW2',
+                perfLengthFt: 20,
+                fullHeightLengthFt: 12,
+                shortestSegFt: 4,
+                wallHeightFt: 9,
+                openingHeightFt: 6,
+              },
+            ]
+          : [],
+      segWalls:
+        method === 'SEG'
+          ? [{ id: createId('sw'), swCode: 'SW1', lengthFt: 10, heightFt: 9 }]
+          : [],
+      tieType: 'Hold Down',
+      overturningSource: 'Wind',
+    };
+    onChange((prev) => ({ ...prev, gridLines: [...prev.gridLines, newGl] }));
+    setSelectedId(newId);
+    setSubView('design');
+  };
+
+  const handleSyncTributaries = () => {
+    const hSum = computeAxisTributaries(state.gridPlan.horizontalGrids);
+    const vSum = computeAxisTributaries(state.gridPlan.verticalGrids);
+    onChange((prev) => ({
+      ...prev,
+      gridLines: prev.gridLines.map((gl) => {
+        const tag = extractGridTag(gl.name);
+        const hMatch = hSum.items.find((x) => x.label.trim().toUpperCase() === tag);
+        if (hMatch) {
+          return {
+            ...gl,
+            windWidth1Ft: Number(hMatch.tributaryWidthFt.toFixed(2)),
+            seismicTribWidthFt: Number(hMatch.tributaryWidthFt.toFixed(2)),
+            totalBuildingWidthFt: Number(hSum.totalSpanFt.toFixed(2)) || gl.totalBuildingWidthFt,
+          };
+        }
+        const vMatch = vSum.items.find((x) => x.label.trim().toUpperCase() === tag);
+        if (vMatch) {
+          return {
+            ...gl,
+            windWidth1Ft: Number(vMatch.tributaryWidthFt.toFixed(2)),
+            seismicTribWidthFt: Number(vMatch.tributaryWidthFt.toFixed(2)),
+            totalBuildingWidthFt: Number(vSum.totalSpanFt.toFixed(2)) || gl.totalBuildingWidthFt,
+          };
+        }
+        return gl;
+      }),
+    }));
+  };
 
   const updateGridLine = (id: string, fn: (g: GridLineItem) => GridLineItem) => {
     onChange((prev) => ({
@@ -70,12 +155,7 @@ export function ShearWallsView({
 
   const addGridLine = (method: WallMethod) => {
     const newId = createId('gl');
-    const levelPrefix =
-      activeLevel === 'First Story'
-        ? '1ST FLOOR'
-        : activeLevel === 'Second Story'
-          ? '2ND FLOOR'
-          : '3RD FLOOR';
+    const levelPrefix = levelPrefixFor(activeLevel);
     const usedTags = new Set(levelGridLines.map((g) => extractGridTag(g.name)));
     let nextTag = '';
     if (method === 'PERF') {
@@ -120,6 +200,7 @@ export function ShearWallsView({
     };
     onChange((prev) => ({ ...prev, gridLines: [...prev.gridLines, newGl] }));
     setSelectedId(newId);
+    setSubView('design');
   };
 
   const duplicateGridLine = (gl: GridLineItem) => {
@@ -190,16 +271,43 @@ export function ShearWallsView({
       )
     : null;
 
+  if (subView === 'plan') {
+    return (
+      <GridPlanSetupView
+        state={state}
+        activeLevel={activeLevel}
+        availableLevels={availableLevels}
+        windPressurePsf={windPressurePsf}
+        seismicResult={seismicResult}
+        caps={caps}
+        onSelectLevel={(lvl) => {
+          setActiveLevel(lvl);
+          const firstOnLevel = state.gridLines.find((g) => g.story === lvl);
+          setSelectedId(firstOnLevel?.id ?? '');
+        }}
+        onOpenGrid={handleOpenGrid}
+        onSyncTributaries={handleSyncTributaries}
+        onChange={onChange}
+      />
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      {/* Levelwise Grid line selector bar */}
+      {/* Secondary Page: Back to Grid Plan bar */}
       <section className="panel">
         <div className="panel-header">
-          <div>
-            <h2 className="panel-title">Step 3 — Shear Wall Grid Lines &amp; Hold-Downs</h2>
-            <p className="field-hint">
-              Select a level to manage Perforated or Segmented shear walls and HDUE hold-downs.
-            </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setSubView('plan')}
+            >
+              <ArrowLeft size={14} /> Back to Grid Plan
+            </button>
+            <div>
+              <h2 className="panel-title">Grid Line Design &amp; HDUE ({activeLevel})</h2>
+            </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => addGridLine('PERF')}>

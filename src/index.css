@@ -616,6 +616,12 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   height: auto;
   max-height: 240px;
 }
+.big-plan-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 460px;
+}
 
 /* Print Sheet Preview */
 .print-sheet {

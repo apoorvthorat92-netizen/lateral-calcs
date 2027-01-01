@@ -536,6 +536,18 @@ export function createDefaultState(): LateralProjectState {
       unblockedStudSpacing: '16" O.C.',
       unblockedFieldNail: '12" O.C.',
     },
+    gridPlan: {
+      horizontalGrids: [
+        { id: 'hg-a', label: 'A', spacingToNextFt: 20 },
+        { id: 'hg-b', label: 'B', spacingToNextFt: 20 },
+        { id: 'hg-c', label: 'C', spacingToNextFt: 0 },
+      ],
+      verticalGrids: [
+        { id: 'vg-1', label: '1', spacingToNextFt: 20 },
+        { id: 'vg-2', label: '2', spacingToNextFt: 20 },
+        { id: 'vg-3', label: '3', spacingToNextFt: 0 },
+      ],
+    },
     gridLines: [
       {
         id: 'gl-1',
