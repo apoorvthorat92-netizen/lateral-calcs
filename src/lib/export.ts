@@ -1,0 +1,289 @@
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { DESIGN_CRITERIA } from './constants';
+import {
+  calcGridLine,
+  calcLrp,
+  calcSeismicLoads,
+  calcShearCapacities,
+  calcWindPressure,
+} from './calculations';
+import type { LateralProjectState } from './types';
+
+function safeSlug(s: string): string {
+  return (
+    s
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'lateral-calcs'
+  );
+}
+
+function fmt(n: number | null | undefined, d = 1): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return '—';
+  return n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+
+function drawHeader(doc: jsPDF, state: LateralProjectState, subtitle: string, pageNum: number, totalPages: number) {
+  const w = doc.internal.pageSize.getWidth();
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, w, 18, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('LATERAL CALCS — WOOD-FRAME LATERAL DESIGN', 14, 8.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.text(subtitle, 14, 14);
+  doc.text(
+    `${state.project.projectNumber || ''} ${state.project.name || ''}  |  Page ${pageNum} of ${totalPages}`,
+    w - 14,
+    11,
+    { align: 'right' }
+  );
+  doc.setTextColor(15, 23, 42);
+}
+
+export function downloadFullLateralPdf(state: LateralProjectState): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+  const windRes = calcWindPressure(state.wind);
+  const seisRes = calcSeismicLoads(state.seismic);
+  const caps = calcShearCapacities(state.shearConfig);
+  const totalPages = 1 + Math.max(state.gridLines.length, 0);
+
+  // PAGE 1: Summary, Wind, Seismic, Capacities
+  drawHeader(doc, state, 'Project Summary, Wind Pressure, Seismic Story Shear & Shear Wall Capacities', 1, totalPages);
+
+  let y = 26;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('PROJECT INFORMATION', 14, y);
+  y += 3;
+  autoTable(doc, {
+    startY: y,
+    theme: 'grid',
+    styles: { fontSize: 8.5, cellPadding: 2.2 },
+    body: [
+      ['Project #', state.project.projectNumber || '—', 'Project Name', state.project.name || '—'],
+      ['Address', state.project.address || '—', 'Designer', state.project.designer || '—'],
+      ['Date', state.project.date || new Date().toISOString().slice(0, 10), 'Stories / SDC', `${state.seismic.stories} / SDC ${state.seismic.sdc}`],
+    ],
+  });
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('WIND & SEISMIC DESIGN SUMMARY', 14, y);
+  y += 3;
+  autoTable(doc, {
+    startY: y,
+    theme: 'grid',
+    headStyles: { fillColor: [15, 23, 42] },
+    styles: { fontSize: 8.5, cellPadding: 2.2 },
+    head: [['Wind Parameter', 'Value', 'Seismic Parameter', 'Value']],
+    body: [
+      ['Wind Speed, V', `${state.wind.windSpeedMph} mph`, 'Sds (g)', `${state.seismic.sds}`],
+      ['Exposure / Enclosure', `Exp ${state.wind.exposure} / ${state.wind.enclosure}`, 'Height Factor F / R', `${seisRes.heightFactorF} / ${seisRes.responseModR}`],
+      ['Kz / Ke / qz', `${fmt(windRes.kz, 3)} / ${fmt(windRes.ke, 3)} / ${fmt(windRes.qzPsf, 2)} psf`, 'Seismic Snow Load', `${fmt(seisRes.seismicSnowPsf, 1)} psf`],
+      ['Net P / ASD 0.6P', `${fmt(windRes.ultimatePressurePsf, 2)} / ${fmt(windRes.asdRawPsf, 2)} psf`, '1st Story Shear', `${fmt(seisRes.storyShearResisted['First Story'], 0)} lb`],
+      ['Design Wind Pressure', `${fmt(windRes.designPressurePsf, 2)} psf (Zone ${state.wind.zone})`, '2nd / 3rd Story Shear', `${fmt(seisRes.storyShearResisted['Second Story'], 0)} / ${fmt(seisRes.storyShearResisted['Third Story'], 0)} lb`],
+    ],
+  });
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text(`ALLOWABLE SHEAR WALL CAPACITIES (G = ${state.shearConfig.specificGravity}, SG Factor = ${caps.sgFactor.toFixed(2)})`, 14, y);
+  y += 3;
+  autoTable(doc, {
+    startY: y,
+    theme: 'grid',
+    headStyles: { fillColor: [15, 23, 42] },
+    styles: { fontSize: 7.8, cellPadding: 1.8 },
+    head: [['Code', 'Type', 'Description', 'Seismic ASD (plf)', 'Wind ASD (plf)']],
+    body: caps.walls
+      .filter((w) => w.side1Nominal > 0 || w.side2Nominal > 0)
+      .map((w) => [
+        w.code,
+        w.blocked ? 'Blocked' : 'Unblocked',
+        w.description,
+        fmt(w.seismicAsdPlf, 1),
+        fmt(w.windAsdPlf, 1),
+      ]),
+  });
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
+
+  if (state.lrpItems.length > 0) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text('LATERAL RESTRAINT PANELS — APA PORTAL FRAME (LRP)', 14, y);
+    y += 3;
+    autoTable(doc, {
+      startY: y,
+      theme: 'grid',
+      headStyles: { fillColor: [15, 23, 42] },
+      styles: { fontSize: 8, cellPadding: 2 },
+      head: [['Location', 'Trib (H×W)', 'Fwind (lb)', 'Panel (in × ft)', 'Qty / Sides', 'Cap (lb)', 'Status']],
+      body: state.lrpItems.map((it) => {
+        const r = calcLrp(it, windRes.designPressurePsf);
+        return [
+          it.location,
+          `${it.windHeightFt}×${it.windWidthFt} ft`,
+          fmt(r.windForceLb, 0),
+          `${it.panelWidthIn}" × ${it.panelHeightFt}'`,
+          `${it.panelCount} (${it.bothSides ? '2 sides' : '1 side'})`,
+          fmt(r.totalCapacityLb, 0),
+          r.pass ? 'PASS' : 'FAIL',
+        ];
+      }),
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text('DESIGN CRITERIA', 14, y);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  DESIGN_CRITERIA.forEach((c, i) => {
+    doc.text(`• ${c}`, 14, y + 4 + i * 3.8);
+  });
+
+  // FOLLOWING PAGES: 1 page per Grid Line
+  state.gridLines.forEach((gl, idx) => {
+    doc.addPage();
+    const res = calcGridLine(gl, windRes.designPressurePsf, seisRes, caps);
+    drawHeader(
+      doc,
+      state,
+      `Grid Line: ${gl.name}  |  ${gl.method === 'PERF' ? 'Perforated Shear Wall' : 'Segmented Shear Wall'} (${gl.story})`,
+      idx + 2,
+      totalPages
+    );
+
+    let gy = 26;
+    autoTable(doc, {
+      startY: gy,
+      theme: 'grid',
+      headStyles: { fillColor: [15, 23, 42] },
+      styles: { fontSize: 8.5, cellPadding: 2.3 },
+      head: [['Demand / Check', 'Wind Analysis', 'Seismic Analysis']],
+      body: [
+        ['Tributary / Proportion', `${fmt(res.windAreaSqFt, 1)} ft² × ${fmt(res.windPressurePsf, 2)} psf`, `${(res.seismicProportion * 100).toFixed(1)}% × ${fmt(res.storySeismicShearLb, 0)} lb`],
+        ['Design Shear Demand', `${fmt(res.windForceLb, 0)} lb`, `${fmt(res.seismicForceLb, 0)} lb`],
+        ['Total Shear Capacity', `${fmt(res.windCapacityLb, 0)} lb`, `${fmt(res.seismicCapacityLb, 0)} lb`],
+        ['D/C Ratio & Status', `${fmt(res.windDc, 2)} — ${res.windPass ? 'PASS' : 'FAIL'}`, `${fmt(res.seismicDc, 2)} — ${res.seismicPass ? 'PASS' : 'FAIL'}`],
+      ],
+    });
+    gy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(
+      gl.method === 'PERF' ? 'PERFORATED SHEAR WALL SCHEDULE' : 'SEGMENTED SHEAR WALL SCHEDULE',
+      14,
+      gy
+    );
+    gy += 3;
+
+    if (gl.method === 'PERF') {
+      autoTable(doc, {
+        startY: gy,
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42] },
+        styles: { fontSize: 7.5, cellPadding: 2 },
+        head: [['SW', 'Lt', 'ΣFull', 'Min Seg', 'H', 'Open H', 'h/b', 'Co', 'AR Fac', 'Wind (lb)', 'Seis (lb)']],
+        body: res.perfWalls.map((w) => [
+          w.swCode,
+          fmt(w.perfLengthFt, 1),
+          fmt(w.fullHeightLengthFt, 1),
+          fmt(w.shortestSegFt, 1),
+          fmt(w.wallHeightFt, 1),
+          fmt(w.openingHeightFt, 1),
+          fmt(w.aspectRatio, 2),
+          fmt(w.coFactor, 2),
+          fmt(w.aspectFactor, 2),
+          fmt(w.windCapLb, 0),
+          fmt(w.seismicCapLb, 0),
+        ]),
+      });
+    } else {
+      autoTable(doc, {
+        startY: gy,
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42] },
+        styles: { fontSize: 8, cellPadding: 2.2 },
+        head: [['SW', 'Length (ft)', 'Height (ft)', 'h/b', 'AR Fac', 'Wind (plf)', 'Wind (lb)', 'Seis (plf)', 'Seis (lb)']],
+        body: res.segWalls.map((w) => [
+          w.swCode,
+          fmt(w.lengthFt, 1),
+          fmt(w.heightFt, 1),
+          fmt(w.aspectRatio, 2),
+          fmt(w.aspectFactor, 2),
+          fmt(w.designWindPlf, 1),
+          fmt(w.windCapLb, 0),
+          fmt(w.designSeismicPlf, 1),
+          fmt(w.seismicCapLb, 0),
+        ]),
+      });
+    }
+
+    gy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 9;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(`OVERTURNING & ${gl.tieType.toUpperCase()} CHECK (Shear Source: ${gl.overturningSource})`, 14, gy);
+    gy += 3;
+    autoTable(doc, {
+      startY: gy,
+      theme: 'grid',
+      headStyles: { fillColor: [15, 23, 42] },
+      styles: { fontSize: 8.5, cellPadding: 2.3 },
+      body: [
+        ['Shear Force, V', `${fmt(res.holdDown.shearForceVLb, 0)} lb`, 'Wall Height, h', `${fmt(res.holdDown.wallHeightFt, 1)} ft`],
+        ['Dead Load, W (15×5×ΣL)', `${fmt(res.holdDown.deadLoadWLb, 0)} lb`, 'Ref Length, L', `${fmt(res.holdDown.wallLengthRefFt, 1)} ft`],
+        ['Overturning Mo = h·V', `${fmt(res.holdDown.overturningMomentMo, 0)} lb-ft`, 'Resisting Md = W·L/2', `${fmt(res.holdDown.resistingMomentMd, 0)} lb-ft`],
+        ['Required Mr = Mo − Md', `${fmt(res.holdDown.requiredMomentMr, 0)} lb-ft`, 'Tension T = Mr / L', `${fmt(res.holdDown.tensionForceTLb, 0)} lb`],
+        ['Recommendation', { content: res.holdDown.callout, colSpan: 3 }],
+      ],
+    });
+  });
+
+  const slug = safeSlug(state.project.projectNumber || state.project.name);
+  doc.save(`${slug}-lateral-calcs.pdf`);
+}
+
+export function downloadSummaryCsv(state: LateralProjectState): void {
+  const windRes = calcWindPressure(state.wind);
+  const seisRes = calcSeismicLoads(state.seismic);
+  const caps = calcShearCapacities(state.shearConfig);
+  const rows: string[][] = [
+    ['Grid Line', 'Method', 'Story', 'Fwind (lb)', 'Wind Cap (lb)', 'Wind Check', 'Fseismic (lb)', 'Seismic Cap (lb)', 'Seismic Check', 'Tension T (lb)', 'Hold-Down / Strap'],
+  ];
+  for (const gl of state.gridLines) {
+    const r = calcGridLine(gl, windRes.designPressurePsf, seisRes, caps);
+    rows.push([
+      gl.name,
+      gl.method,
+      gl.story,
+      String(Math.round(r.windForceLb)),
+      String(Math.round(r.windCapacityLb)),
+      r.windPass ? 'PASS' : 'FAIL',
+      String(Math.round(r.seismicForceLb)),
+      String(Math.round(r.seismicCapacityLb)),
+      r.seismicPass ? 'PASS' : 'FAIL',
+      String(Math.round(r.holdDown.tensionForceTLb)),
+      r.holdDown.callout,
+    ]);
+  }
+  const csv = rows
+    .map((r) => r.map((v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(','))
+    .join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${safeSlug(state.project.projectNumber || state.project.name)}-lateral-summary.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}

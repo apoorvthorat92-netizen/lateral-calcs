@@ -1,0 +1,196 @@
+import { FileDown, FileSpreadsheet, Printer } from 'lucide-react';
+import { DESIGN_CRITERIA } from '../lib/constants';
+import {
+  calcGridLine,
+  calcLrp,
+  type SeismicResult,
+  type ShearCapacityTableResult,
+  type WindResult,
+} from '../lib/calculations';
+import { downloadFullLateralPdf, downloadSummaryCsv } from '../lib/export';
+import type { LateralProjectState } from '../lib/types';
+
+interface ExportViewProps {
+  state: LateralProjectState;
+  windResult: WindResult;
+  seismicResult: SeismicResult;
+  caps: ShearCapacityTableResult;
+}
+
+const fmt = (n: number, d = 0) =>
+  Number.isFinite(n) ? n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
+
+export function ExportView({ state, windResult, seismicResult, caps }: ExportViewProps) {
+  const pageCount = 1 + state.gridLines.length;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+      <section className="panel no-print">
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title">Export Report &amp; Schedule</h2>
+            <p className="field-hint">
+              Generates a {pageCount}-page engineering PDF (Page 1 summary + 1 calculation sheet
+              per grid line).
+            </p>
+          </div>
+          <div className="export-toolbar">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => downloadFullLateralPdf(state)}
+            >
+              <FileDown size={16} />
+              Full PDF Report ({pageCount} {pageCount === 1 ? 'Page' : 'Pages'})
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => downloadSummaryCsv(state)}
+            >
+              <FileSpreadsheet size={16} />
+              Export CSV
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
+              <Printer size={16} />
+              Print View
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <article className="print-sheet" aria-label="Printable lateral calculations summary">
+        <header className="sheet-header">
+          <div>
+            <h2 className="sheet-title">LATERAL CALCULATIONS SUMMARY</h2>
+            <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+              {state.project.projectNumber} — {state.project.name || 'Untitled Project'}
+            </div>
+          </div>
+          <div style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>
+            <div>Date: {state.project.date}</div>
+            <div>Wind ASD: {windResult.designPressurePsf.toFixed(2)} psf</div>
+          </div>
+        </header>
+
+        <div className="sheet-meta-grid">
+          <div className="sheet-block">
+            <h4>Project &amp; Load Basis</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: '0.82rem' }}>
+              <div><strong>Address:</strong> {state.project.address || '—'}</div>
+              <div><strong>Designer:</strong> {state.project.designer || '—'}</div>
+              <div>
+                <strong>Wind:</strong> V = {state.wind.windSpeedMph} mph, Exp {state.wind.exposure},{' '}
+                {state.wind.enclosure}, Zone {state.wind.zone}
+              </div>
+              <div>
+                <strong>Seismic:</strong> SDC {state.seismic.sdc}, {state.seismic.stories}, Sds ={' '}
+                {state.seismic.sds}g, R = {seismicResult.responseModR}
+              </div>
+              <div>
+                <strong>Framing SG:</strong> {state.shearConfig.specificGravity} (Factor ={' '}
+                {caps.sgFactor.toFixed(2)})
+              </div>
+            </div>
+          </div>
+          <div className="sheet-block">
+            <h4>Design Criteria</h4>
+            <ul>
+              {DESIGN_CRITERIA.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Grid Line</th>
+                <th>Method</th>
+                <th>Story</th>
+                <th className="num">Fwind (lb)</th>
+                <th className="num">Cap W (lb)</th>
+                <th className="center">Wind</th>
+                <th className="num">Fseis (lb)</th>
+                <th className="num">Cap E (lb)</th>
+                <th className="center">Seismic</th>
+                <th className="num">T (lb)</th>
+                <th>Hold-Down / Strap</th>
+              </tr>
+            </thead>
+            <tbody>
+              {state.gridLines.map((gl) => {
+                const r = calcGridLine(gl, windResult.designPressurePsf, seismicResult, caps);
+                return (
+                  <tr key={gl.id}>
+                    <td><strong>{gl.name}</strong></td>
+                    <td>{gl.method}</td>
+                    <td>{gl.story}</td>
+                    <td className="num">{fmt(r.windForceLb)}</td>
+                    <td className="num">{fmt(r.windCapacityLb)}</td>
+                    <td className="center">
+                      <span className={`status-badge ${r.windPass ? 'ok' : 'fail'}`}>
+                        {r.windPass ? 'PASS' : 'FAIL'}
+                      </span>
+                    </td>
+                    <td className="num">{fmt(r.seismicForceLb)}</td>
+                    <td className="num">{fmt(r.seismicCapacityLb)}</td>
+                    <td className="center">
+                      <span className={`status-badge ${r.seismicPass ? 'ok' : 'fail'}`}>
+                        {r.seismicPass ? 'PASS' : 'FAIL'}
+                      </span>
+                    </td>
+                    <td className="num">{fmt(r.holdDown.tensionForceTLb)}</td>
+                    <td style={{ fontSize: '0.76rem' }}>
+                      {r.holdDown.selectedModel ?? (r.holdDown.notRequired ? 'None req’d' : 'Exceeds')}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {state.lrpItems.length > 0 && (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>LRP Location</th>
+                  <th>Trib (H×W)</th>
+                  <th className="num">Fwind (lb)</th>
+                  <th>Panel</th>
+                  <th className="center">Sides</th>
+                  <th className="num">Total Cap (lb)</th>
+                  <th className="center">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {state.lrpItems.map((it) => {
+                  const r = calcLrp(it, windResult.designPressurePsf);
+                  return (
+                    <tr key={it.id}>
+                      <td><strong>{it.location}</strong></td>
+                      <td>{it.windHeightFt}&prime; × {it.windWidthFt}&prime;</td>
+                      <td className="num">{fmt(r.windForceLb)}</td>
+                      <td>{it.panelWidthIn}&quot; × {it.panelHeightFt}&prime; (×{it.panelCount})</td>
+                      <td className="center">{it.bothSides ? 'Both' : 'One'}</td>
+                      <td className="num">{fmt(r.totalCapacityLb)}</td>
+                      <td className="center">
+                        <span className={`status-badge ${r.pass ? 'ok' : 'fail'}`}>
+                          {r.pass ? 'PASS' : 'FAIL'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </article>
+    </div>
+  );
+}

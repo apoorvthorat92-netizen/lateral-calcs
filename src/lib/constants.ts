@@ -1,0 +1,437 @@
+import type {
+  EnclosureClass,
+  FieldNailSpacing,
+  HorizontalZone,
+  LateralProjectState,
+  RiskCategory,
+  SeismicDesignCategory,
+  ShearWallCode,
+  ShearWallSystemType,
+  SoilType,
+  StoryCount,
+  StoryLevel,
+  StudSpacing,
+  WindExposure,
+} from './types';
+
+export const EXPOSURE_OPTIONS: readonly WindExposure[] = ['B', 'C', 'D'] as const;
+
+export const EXPOSURE_INFO: Record<WindExposure, { label: string; alpha: number; zg: number }> = {
+  B: { label: 'Areas closely surrounded by obstructions', alpha: 7, zg: 1200 },
+  C: { label: 'Open terrain and scattered obstructions', alpha: 9.5, zg: 900 },
+  D: { label: 'Flat unobstructed areas or close to large body of water', alpha: 11.5, zg: 700 },
+};
+
+export const ENCLOSURE_OPTIONS: readonly EnclosureClass[] = [
+  'Enclosed',
+  'Partially Enclosed',
+  'Open',
+] as const;
+
+export const GCPI_MAP: Record<EnclosureClass, number> = {
+  Enclosed: 0.18,
+  'Partially Enclosed': 0.55,
+  Open: 0,
+};
+
+export const RISK_CATEGORIES: readonly RiskCategory[] = ['I', 'II', 'III', 'IV'] as const;
+
+export const RISK_INFO: Record<RiskCategory, string> = {
+  I: 'Low risk to human life in event of failure',
+  II: 'Most residential structures',
+  III: 'Substantial risk to human life in event of failure',
+  IV: 'Crucial to human life',
+};
+
+export const ZONE_OPTIONS: readonly HorizontalZone[] = ['A', 'B', 'C', 'D'] as const;
+
+export const ZONE_INFO: Record<HorizontalZone, { label: string; minPsf: number }> = {
+  A: { label: 'End zone of wall', minPsf: 16 },
+  B: { label: 'End zone of roof', minPsf: 8 },
+  C: { label: 'Interior zone of wall', minPsf: 16 },
+  D: { label: 'Interior zone of roof', minPsf: 8 },
+};
+
+export const SDC_OPTIONS: readonly SeismicDesignCategory[] = ['D', 'D1'] as const;
+export const STORY_OPTIONS: readonly StoryCount[] = [
+  'One Story',
+  'Two Stories',
+  'Three Stories',
+] as const;
+export const STORY_LEVEL_OPTIONS: readonly StoryLevel[] = [
+  'First Story',
+  'Second Story',
+  'Third Story',
+] as const;
+
+export const STORY_HEIGHT_FACTOR: Record<StoryCount, number> = {
+  'One Story': 1.0,
+  'Two Stories': 1.1,
+  'Three Stories': 1.2,
+};
+
+export const SOIL_OPTIONS: readonly SoilType[] = [
+  'Hard Rock, A',
+  'Rock, B',
+  'Very Stiff Soil, C',
+  'Stiff Soil, D (typical)',
+  'Soft Soil, E',
+] as const;
+
+export const SHEAR_WALL_SYSTEM_R: Record<ShearWallSystemType, number> = {
+  'Light-frame walls sheathed with wood structural panels': 6.5,
+  'Reinforced Concrete Shear Walls': 4,
+  'Light-frame walls with shear panels of all other material': 2,
+  'CFS Walls with Wood Structural Panels': 6.5,
+  'Unreinforced Concrete Shear Wall': 1.5,
+  'Cantilever Column System (Pole Building)': 1.5,
+};
+
+export const SHEAR_WALL_SYSTEM_OPTIONS = Object.keys(
+  SHEAR_WALL_SYSTEM_R
+) as ShearWallSystemType[];
+
+export const DEAD_LOAD_SOURCE_PSF: Record<string, number> = {
+  Roof: 15,
+  'Roof - Snow': 0,
+  'Exterior Walls': 12,
+  'Interior Walls': 10,
+  'Interior Partition': 8,
+  'Floor Diaphragm': 12,
+  'Deck/Balcony': 10,
+};
+
+export const DEAD_LOAD_SOURCE_OPTIONS = Object.keys(DEAD_LOAD_SOURCE_PSF);
+
+export const SPECIFIC_GRAVITY_PRESETS = [
+  { label: 'Hem-Fir (Excel default)', value: 0.43 },
+  { label: 'Douglas Fir-Larch', value: 0.5 },
+  { label: 'Spruce-Pine-Fir (SPF)', value: 0.42 },
+  { label: 'Southern Pine', value: 0.55 },
+] as const;
+
+export interface ShearWallSpec {
+  code: ShearWallCode;
+  blocked: boolean;
+  description: string;
+  side1Nominal: number;
+  side2Nominal: number;
+  sheathingLabel: string;
+}
+
+export const SHEAR_WALL_SPECS: readonly ShearWallSpec[] = [
+  {
+    code: 'SW0',
+    blocked: false,
+    description: 'Unblocked 7/16" sheathing one side, 8d 6/12 (edge/field)',
+    side1Nominal: 715,
+    side2Nominal: 0,
+    sheathingLabel: '7/16"',
+  },
+  {
+    code: 'SW1',
+    blocked: true,
+    description: '7/16" sheathing one side, 8d 6/12 (edge/field)',
+    side1Nominal: 715,
+    side2Nominal: 0,
+    sheathingLabel: '7/16"',
+  },
+  {
+    code: 'SW2',
+    blocked: true,
+    description:
+      '7/16" sheathing one side, 8d 6/12; 1/2" gypsum other side No.6 Type S/W screws 1-1/4" long 4/12',
+    side1Nominal: 715,
+    side2Nominal: 310,
+    sheathingLabel: '7/16"',
+  },
+  {
+    code: 'SW3',
+    blocked: true,
+    description:
+      '7/16" sheathing one side, 8d 4/12; 1/2" gypsum other side No.6 Type S/W screws 1-1/4" long 4/12',
+    side1Nominal: 1105,
+    side2Nominal: 310,
+    sheathingLabel: '7/16"',
+  },
+  {
+    code: 'SW4',
+    blocked: true,
+    description:
+      '7/16" sheathing one side, 8d 3/12; 1/2" gypsum other side No.6 Type S/W screws 1-1/4" long 4/12',
+    side1Nominal: 1415,
+    side2Nominal: 310,
+    sheathingLabel: '7/16"',
+  },
+  {
+    code: 'SW5',
+    blocked: true,
+    description: '7/16" sheathing both sides, 8d 4/12 (edge/field)',
+    side1Nominal: 1105,
+    side2Nominal: 1105,
+    sheathingLabel: '7/16"x2',
+  },
+  {
+    code: 'SW6',
+    blocked: true,
+    description: 'N/A (user-defined slot in Excel)',
+    side1Nominal: 0,
+    side2Nominal: 0,
+    sheathingLabel: '—',
+  },
+  {
+    code: 'SW7',
+    blocked: true,
+    description: 'N/A (user-defined slot in Excel)',
+    side1Nominal: 0,
+    side2Nominal: 0,
+    sheathingLabel: '—',
+  },
+] as const;
+
+export const SHEAR_WALL_CODES: readonly ShearWallCode[] = SHEAR_WALL_SPECS.map((s) => s.code);
+
+// SDPWS Table 4.3.3.2 Unblocked Shear Wall Adjustment Factor (edge nail = 6" O.C.)
+export const UNBLOCKED_ADJ_TABLE: Record<FieldNailSpacing, Record<StudSpacing, number>> = {
+  '6" O.C.': {
+    '12" O.C.': 1.0,
+    '16" O.C.': 0.8,
+    '20" O.C.': 0.6,
+    '24" O.C.': 0.5,
+  },
+  '12" O.C.': {
+    '12" O.C.': 0.8,
+    '16" O.C.': 0.6,
+    '20" O.C.': 0.5,
+    '24" O.C.': 0.4,
+  },
+};
+
+export const STUD_SPACING_OPTIONS: readonly StudSpacing[] = [
+  '12" O.C.',
+  '16" O.C.',
+  '20" O.C.',
+  '24" O.C.',
+] as const;
+
+export const FIELD_NAIL_OPTIONS: readonly FieldNailSpacing[] = ['6" O.C.', '12" O.C.'] as const;
+
+// SDPWS Table 4.3.3.5 Shear Capacity Adjustment Factor, Co
+export const CO_OPENING_THRESHOLDS = [0.33, 0.5, 0.666, 5 / 6, 1.0] as const;
+export const CO_OPENING_LABELS = ['h/3', 'h/2', '2h/3', '5h/6', 'h'] as const;
+export const CO_FULL_HEIGHT_RATIOS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] as const;
+
+export const CO_TABLE: readonly (readonly [number, number, number, number, number])[] = [
+  [1.0, 0.69, 0.53, 0.43, 0.36], // 10%
+  [1.0, 0.71, 0.56, 0.45, 0.38], // 20%
+  [1.0, 0.74, 0.59, 0.49, 0.42], // 30%
+  [1.0, 0.77, 0.63, 0.53, 0.45], // 40%
+  [1.0, 0.8, 0.67, 0.57, 0.5], // 50%
+  [1.0, 0.83, 0.71, 0.63, 0.56], // 60%
+  [1.0, 0.87, 0.77, 0.69, 0.63], // 70%
+  [1.0, 0.91, 0.83, 0.77, 0.71], // 80%
+  [1.0, 0.95, 0.91, 0.87, 0.83], // 90%
+  [1.0, 1.0, 1.0, 1.0, 1.0], // 100%
+] as const;
+
+// Simpson Strong-Tie Hold-Downs (from PERF/SEG HDU sheets)
+export const HOLD_DOWN_OPTIONS = [
+  { model: 'HDU2', capacityLb: 2215, callout: 'Use Simpson HDU2 with 5/8" galv. anchor min.' },
+  { model: 'HDU4', capacityLb: 3285, callout: 'Use Simpson HDU4 with 5/8" galv. anchor min.' },
+  { model: 'HDU5', capacityLb: 4340, callout: 'Use Simpson HDU5 with 5/8" galv. anchor min.' },
+  { model: 'HDU8', capacityLb: 5820, callout: 'Use Simpson HDU8 with 7/8" galv. anchor min.' },
+  { model: 'HDU11', capacityLb: 8030, callout: 'Use Simpson HDU11 with 7/8" galv. anchor min.' },
+  { model: 'HDU14', capacityLb: 12375, callout: 'Use Simpson HDU14 with 7/8" galv. anchor min.' },
+] as const;
+
+// Simpson Strong-Tie Steel Straps (from PERF/SEG HDU sheets)
+export const STRAP_TIE_OPTIONS = [
+  {
+    model: 'MST37',
+    capacityLb: 2705,
+    callout: 'Use MST37 Strap Tie with (22) 0.162 x 2-1/2" nails min.',
+  },
+  {
+    model: 'MST48',
+    capacityLb: 4200,
+    callout: 'Use MST48 Strap Tie with (34) 0.162 x 2-1/2" nails min.',
+  },
+  {
+    model: 'MST60',
+    capacityLb: 6235,
+    callout: 'Use MST60 Strap Tie with (46) 0.162 x 2-1/2" nails min.',
+  },
+  {
+    model: 'MST72',
+    capacityLb: 6730,
+    callout: 'Use MST72 Strap Tie with (62) 0.162 x 2-1/2" nails min.',
+  },
+] as const;
+
+// ASCE 7-16 Figure 28.6-1 Ps30 reference table (from Wind Pressure sheet)
+export const PS30_V110 = [
+  { angle: 0, a: 19.2, b: -10, c: 12.7, d: -5.9 },
+  { angle: 5, a: 19.2, b: -10, c: 12.7, d: -5.9 },
+  { angle: 10, a: 21.6, b: -9, c: 14.4, d: -5.2 },
+  { angle: 15, a: 24.1, b: -8, c: 16, d: -4.6 },
+  { angle: 25, a: 24.1, b: 3.9, c: 17.4, d: 4 },
+  { angle: 30, a: 21.6, b: 14.8, c: 17.2, d: 11.8 },
+  { angle: 60, a: 21.6, b: 14.8, c: 17.2, d: 11.8 },
+] as const;
+
+export const PS30_V115 = [
+  { angle: 0, a: 21, b: -10.9, c: 13.9, d: -6.5 },
+  { angle: 5, a: 21, b: -10.9, c: 13.9, d: -6.5 },
+  { angle: 10, a: 23.7, b: -9.8, c: 15.7, d: -5.7 },
+  { angle: 15, a: 26.3, b: -8.7, c: 17.5, d: -5 },
+  { angle: 20, a: 29, b: -7.7, c: 19.4, d: -4.2 },
+  { angle: 25, a: 26.3, b: 4.2, c: 19.1, d: 4.3 },
+  { angle: 30, a: 23.6, b: 18.8, c: 18.8, d: 12.9 },
+] as const;
+
+// APA Portal Frame Table 1 (from hidden LRP sheet)
+export const LRP_TABLE = {
+  w1: 16,
+  w2: 24,
+  h1: 8,
+  h2: 10,
+  asdW1H1: 1000,
+  asdW1H2: 600,
+  asdW2H1: 1700,
+  asdW2H2: 1000,
+  ultW1H1: 2780,
+  ultW1H2: 2180,
+  ultW2H1: 4720,
+  ultW2H2: 3630,
+} as const;
+
+export const DESIGN_CRITERIA: readonly string[] = [
+  'Wind loads per ASCE 7-16 / 7-10 MWFRS (ASD 0.6W, min 16 psf walls / 8 psf roof)',
+  'Seismic story shear per ASCE 7-16 (ASD 0.7E, redundancy ρ = 1.3)',
+  'Wood-frame shear wall capacities per 2021 SDPWS Table 4.3A & Section 4.3',
+  'Aspect ratio factor = 1.25 − 0.125(h/b) for 2 < h/b ≤ 3.5 (blocked); max 2:1 unblocked',
+  'Hold-downs & strap ties per Simpson Strong-Tie catalog & SDPWS Eq. 4.3-7 / 4.3-8',
+] as const;
+
+export function createDefaultState(): LateralProjectState {
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    project: {
+      projectNumber: '260101',
+      name: 'Sample Residence',
+      address: '',
+      designer: '',
+      date: today,
+    },
+    wind: {
+      windSpeedMph: 115,
+      heightFt: 20,
+      groundElevationFt: 0,
+      exposure: 'C',
+      enclosure: 'Partially Enclosed',
+      zone: 'A',
+      kzt: 1.0,
+      riskCategory: 'II',
+      lengthFt: 40,
+      widthFt: 40,
+      roofPitchX12: 8,
+      gustFactorG: 0.85,
+      kd: 0.85,
+    },
+    seismic: {
+      sdc: 'D1',
+      stories: 'Two Stories',
+      riskCategory: 'II',
+      shearWallType: 'Light-frame walls sheathed with wood structural panels',
+      soilType: 'Stiff Soil, D (typical)',
+      baseSnowPsf: 30,
+      sds: 0.364,
+      asdFactor: 0.7,
+      redundancyRho: 1.3,
+      roofLoads: [
+        { id: 'r-1', source: 'Roof', lengthFt: 40, widthFt: 30 },
+        { id: 'r-2', source: 'Exterior Walls', lengthFt: 140, widthFt: 4.5 },
+        { id: 'r-3', source: 'Interior Partition', lengthFt: 60, widthFt: 4.5 },
+        { id: 'r-4', source: 'Roof - Snow', lengthFt: 40, widthFt: 30 },
+      ],
+      upperFloorLoads: [
+        { id: 'u-1', source: 'Floor Diaphragm', lengthFt: 40, widthFt: 30 },
+        { id: 'u-2', source: 'Deck/Balcony', lengthFt: 12, widthFt: 8 },
+        { id: 'u-3', source: 'Exterior Walls', lengthFt: 140, widthFt: 9 },
+        { id: 'u-4', source: 'Interior Walls', lengthFt: 80, widthFt: 9 },
+      ],
+      secondFloorLoads: [
+        { id: 's-1', source: 'Floor Diaphragm', lengthFt: 40, widthFt: 30 },
+        { id: 's-2', source: 'Exterior Walls', lengthFt: 140, widthFt: 9 },
+      ],
+    },
+    shearConfig: {
+      specificGravity: 0.43,
+      windAsdFactor: 2.0,
+      seismicAsdFactor: 2.8,
+      unblockedStudSpacing: '16" O.C.',
+      unblockedFieldNail: '12" O.C.',
+    },
+    gridLines: [
+      {
+        id: 'gl-1',
+        name: 'MAIN FLOOR GRID X',
+        method: 'PERF',
+        story: 'First Story',
+        windHeight1Ft: 14,
+        windWidth1Ft: 20,
+        windHeight2Ft: 0,
+        windWidth2Ft: 0,
+        totalBuildingWidthFt: 40,
+        seismicTribWidthFt: null,
+        perfWalls: [
+          {
+            id: 'pw-1',
+            swCode: 'SW2',
+            perfLengthFt: 24,
+            fullHeightLengthFt: 16,
+            shortestSegFt: 4,
+            wallHeightFt: 9,
+            openingHeightFt: 6,
+          },
+        ],
+        segWalls: [],
+        tieType: 'Hold Down',
+        overturningSource: 'Wind',
+      },
+      {
+        id: 'gl-2',
+        name: 'MAIN FLOOR GRID Y',
+        method: 'SEG',
+        story: 'First Story',
+        windHeight1Ft: 14,
+        windWidth1Ft: 18,
+        windHeight2Ft: 0,
+        windWidth2Ft: 0,
+        totalBuildingWidthFt: 40,
+        seismicTribWidthFt: null,
+        perfWalls: [],
+        segWalls: [
+          { id: 'sw-1', swCode: 'SW1', lengthFt: 8, heightFt: 9 },
+          { id: 'sw-2', swCode: 'SW3', lengthFt: 6, heightFt: 9 },
+        ],
+        tieType: 'Hold Down',
+        overturningSource: 'Wind',
+      },
+    ],
+    lrpItems: [
+      {
+        id: 'lrp-1',
+        location: 'Main Floor Grid C',
+        description: 'Garage Entry Walls',
+        windHeightFt: 20,
+        windWidthFt: 10.75,
+        panelWidthIn: 24,
+        panelHeightFt: 10,
+        panelCount: 2,
+        bothSides: true,
+        windPressurePsf: null,
+      },
+    ],
+  };
+}

@@ -1,0 +1,633 @@
+import {
+  CO_FULL_HEIGHT_RATIOS,
+  CO_OPENING_THRESHOLDS,
+  CO_TABLE,
+  DEAD_LOAD_SOURCE_PSF,
+  EXPOSURE_INFO,
+  GCPI_MAP,
+  HOLD_DOWN_OPTIONS,
+  LRP_TABLE,
+  SHEAR_WALL_SPECS,
+  SHEAR_WALL_SYSTEM_R,
+  STORY_HEIGHT_FACTOR,
+  STRAP_TIE_OPTIONS,
+  UNBLOCKED_ADJ_TABLE,
+  ZONE_INFO,
+} from './constants';
+import type {
+  DeadLoadRow,
+  GridLineItem,
+  LrpItem,
+  PerfWallRow,
+  SeismicInputs,
+  SegWallRow,
+  ShearCapacityInputs,
+  ShearWallCode,
+  StoryLevel,
+  WindInputs,
+} from './types';
+
+// ---------------------------------------------------------------------------
+// Utility: Linear interpolation matching Excel's FORECAST(x, known_y, known_x)
+// ---------------------------------------------------------------------------
+export function linearForecast(
+  x: number,
+  knownY: readonly number[],
+  knownX: readonly number[]
+): number {
+  const n = Math.min(knownX.length, knownY.length);
+  if (n === 0) return 0;
+  let sumX = 0;
+  let sumY = 0;
+  for (let i = 0; i < n; i++) {
+    sumX += knownX[i];
+    sumY += knownY[i];
+  }
+  const meanX = sumX / n;
+  const meanY = sumY / n;
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = knownX[i] - meanX;
+    num += dx * (knownY[i] - meanY);
+    den += dx * dx;
+  }
+  if (den === 0) return meanY;
+  const slope = num / den;
+  return meanY + slope * (x - meanX);
+}
+
+// ---------------------------------------------------------------------------
+// 1. WIND PRESSURE (matches hidden `Wind` + visible `Wind Pressure` sheets)
+// ---------------------------------------------------------------------------
+export interface WindResult {
+  alpha: number;
+  zgFt: number;
+  kz: number;
+  ke: number;
+  gcpi: number;
+  qzPsf: number;
+  leewardLB: number;
+  leewardCp: number;
+  windwardPosPsf: number;
+  windwardNegPsf: number;
+  leewardPosPsf: number;
+  leewardNegPsf: number;
+  netPosCasePsf: number;
+  netNegCasePsf: number;
+  ultimatePressurePsf: number;
+  asdRawPsf: number;
+  minAllowedPsf: number;
+  designPressurePsf: number;
+  minimumGoverned: boolean;
+}
+
+export function calcWindPressure(w: WindInputs): WindResult {
+  const exp = EXPOSURE_INFO[w.exposure];
+  const hEff = Math.max(w.heightFt, 15);
+  const kz = 2.01 * Math.pow(hEff / exp.zg, 2 / exp.alpha);
+  const ke = Math.exp(-0.0000362 * Math.max(0, w.groundElevationFt));
+  const gcpi = GCPI_MAP[w.enclosure];
+  const qzPsf = 0.00256 * kz * w.kzt * w.kd * Math.pow(w.windSpeedMph, 2) * ke;
+
+  const leewardLB = w.widthFt > 0 ? w.lengthFt / w.widthFt : 1;
+  let leewardCp = -0.5;
+  if (leewardLB <= 1) leewardCp = -0.5;
+  else if (leewardLB <= 2) leewardCp = 0.2 * leewardLB - 0.7;
+  else if (leewardLB < 4) leewardCp = 0.05 * leewardLB - 0.4;
+  else leewardCp = -0.2;
+
+  const qhGcpi = qzPsf * gcpi;
+  const windwardCp = 0.8;
+
+  const windwardPosPsf = qzPsf * w.gustFactorG * windwardCp + qhGcpi;
+  const windwardNegPsf = qzPsf * w.gustFactorG * windwardCp - qhGcpi;
+  const leewardPosPsf = qzPsf * leewardCp * w.gustFactorG + qhGcpi;
+  const leewardNegPsf = qzPsf * leewardCp * w.gustFactorG - qhGcpi;
+
+  const netPosCasePsf = windwardPosPsf - leewardPosPsf;
+  const netNegCasePsf = windwardNegPsf - leewardNegPsf;
+  const ultimatePressurePsf = Math.max(netPosCasePsf, netNegCasePsf);
+
+  const asdRawPsf = ultimatePressurePsf * 0.6;
+  const minAllowedPsf = ZONE_INFO[w.zone].minPsf;
+  const designPressurePsf = Math.max(asdRawPsf, minAllowedPsf);
+
+  return {
+    alpha: exp.alpha,
+    zgFt: exp.zg,
+    kz,
+    ke,
+    gcpi,
+    qzPsf,
+    leewardLB,
+    leewardCp,
+    windwardPosPsf,
+    windwardNegPsf,
+    leewardPosPsf,
+    leewardNegPsf,
+    netPosCasePsf,
+    netNegCasePsf,
+    ultimatePressurePsf,
+    asdRawPsf,
+    minAllowedPsf,
+    designPressurePsf,
+    minimumGoverned: asdRawPsf < minAllowedPsf,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 2. SEISMIC LOAD (matches visible `Seismic Load` sheet)
+// ---------------------------------------------------------------------------
+export interface ComputedDeadLoadRow extends DeadLoadRow {
+  unitPsf: number;
+  areaSqFt: number;
+  deadLoadLb: number;
+}
+
+export interface SeismicResult {
+  heightFactorF: number;
+  seismicSnowPsf: number;
+  responseModR: number;
+  csFactor: number; // F * Sds * asdFactor * rho / R
+  roofRows: ComputedDeadLoadRow[];
+  upperFloorRows: ComputedDeadLoadRow[];
+  secondFloorRows: ComputedDeadLoadRow[];
+  roofWeightLb: number;
+  roofShearLb: number;
+  upperWeightLb: number;
+  upperShearLb: number;
+  upperTotalShearLb: number;
+  secondWeightLb: number;
+  secondShearLb: number;
+  secondTotalShearLb: number;
+  storyShearResisted: Record<StoryLevel, number>;
+}
+
+function evalDeadLoadRows(rows: DeadLoadRow[], seismicSnowPsf: number): ComputedDeadLoadRow[] {
+  return rows.map((row) => {
+    const basePsf =
+      row.source === 'Roof - Snow'
+        ? seismicSnowPsf
+        : row.customPsf !== undefined
+          ? row.customPsf
+          : (DEAD_LOAD_SOURCE_PSF[row.source] ?? 0);
+    const areaSqFt = Math.max(0, row.lengthFt) * Math.max(0, row.widthFt);
+    const deadLoadLb = areaSqFt * basePsf;
+    return {
+      ...row,
+      unitPsf: basePsf,
+      areaSqFt,
+      deadLoadLb,
+    };
+  });
+}
+
+export function calcSeismicLoads(s: SeismicInputs): SeismicResult {
+  const heightFactorF = STORY_HEIGHT_FACTOR[s.stories];
+  const seismicSnowPsf = s.baseSnowPsf > 30 ? s.baseSnowPsf * 0.25 : 0;
+  const responseModR = SHEAR_WALL_SYSTEM_R[s.shearWallType] || 6.5;
+  const csFactor = (heightFactorF * s.sds * s.asdFactor * s.redundancyRho) / responseModR;
+
+  const roofRows = evalDeadLoadRows(s.roofLoads, seismicSnowPsf);
+  const upperFloorRows = evalDeadLoadRows(s.upperFloorLoads, seismicSnowPsf);
+  const secondFloorRows = evalDeadLoadRows(s.secondFloorLoads, seismicSnowPsf);
+
+  const roofWeightLb = roofRows.reduce((acc, r) => acc + r.deadLoadLb, 0);
+  const roofShearLb = csFactor * roofWeightLb;
+
+  const upperWeightLb = upperFloorRows.reduce((acc, r) => acc + r.deadLoadLb, 0);
+  const upperShearLb = csFactor * upperWeightLb;
+  const upperTotalShearLb = upperShearLb + roofShearLb;
+
+  const secondWeightLb = secondFloorRows.reduce((acc, r) => acc + r.deadLoadLb, 0);
+  const secondShearLb = csFactor * secondWeightLb;
+  const secondTotalShearLb = secondShearLb + upperShearLb + roofShearLb;
+
+  // Match Excel R35:R37 story shear distribution
+  let storyShearResisted: Record<StoryLevel, number>;
+  if (s.stories === 'One Story') {
+    storyShearResisted = {
+      'First Story': roofShearLb,
+      'Second Story': 0,
+      'Third Story': 0,
+    };
+  } else if (s.stories === 'Two Stories') {
+    storyShearResisted = {
+      'First Story': upperTotalShearLb,
+      'Second Story': roofShearLb,
+      'Third Story': 0,
+    };
+  } else {
+    storyShearResisted = {
+      'First Story': secondTotalShearLb,
+      'Second Story': upperTotalShearLb,
+      'Third Story': roofShearLb,
+    };
+  }
+
+  return {
+    heightFactorF,
+    seismicSnowPsf,
+    responseModR,
+    csFactor,
+    roofRows,
+    upperFloorRows,
+    secondFloorRows,
+    roofWeightLb,
+    roofShearLb,
+    upperWeightLb,
+    upperShearLb,
+    upperTotalShearLb,
+    secondWeightLb,
+    secondShearLb,
+    secondTotalShearLb,
+    storyShearResisted,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 3. SHEAR WALL CAPACITIES (matches `Shear Capacities` sheet)
+// ---------------------------------------------------------------------------
+export interface ComputedShearWallCap {
+  code: ShearWallCode;
+  blocked: boolean;
+  description: string;
+  sheathingLabel: string;
+  side1Nominal: number;
+  side2Nominal: number;
+  side1Reduced: number;
+  side2Reduced: number;
+  seismicAsdPlf: number;
+  windAsdPlf: number;
+}
+
+export interface ShearCapacityTableResult {
+  sgFactor: number;
+  unblockedAdjFactor: number;
+  walls: ComputedShearWallCap[];
+  byCode: Record<ShearWallCode, ComputedShearWallCap>;
+}
+
+export function calcShearCapacities(cfg: ShearCapacityInputs): ShearCapacityTableResult {
+  // Exact Excel formula: =1-(0.5-E59)
+  // Note: SDPWS caps SG factor at 1.0 for G >= 0.50; clamp max to 1.0 for engineering safety if user picks Southern Pine
+  const sgRaw = 1 - (0.5 - cfg.specificGravity);
+  const sgFactor = Math.min(1, sgRaw);
+  const unblockedAdjFactor =
+    UNBLOCKED_ADJ_TABLE[cfg.unblockedFieldNail][cfg.unblockedStudSpacing];
+
+  const walls: ComputedShearWallCap[] = SHEAR_WALL_SPECS.map((spec) => {
+    const mult = spec.blocked ? sgFactor : sgFactor * unblockedAdjFactor;
+    const side1Reduced = spec.side1Nominal * mult;
+    const side2Reduced = spec.side2Nominal * mult;
+    const seismicAsdPlf =
+      cfg.seismicAsdFactor > 0 ? (side1Reduced + side2Reduced) / cfg.seismicAsdFactor : 0;
+    const windAsdPlf =
+      cfg.windAsdFactor > 0 ? (side1Reduced + side2Reduced) / cfg.windAsdFactor : 0;
+
+    return {
+      code: spec.code,
+      blocked: spec.blocked,
+      description: spec.description,
+      sheathingLabel: spec.sheathingLabel,
+      side1Nominal: spec.side1Nominal,
+      side2Nominal: spec.side2Nominal,
+      side1Reduced,
+      side2Reduced,
+      seismicAsdPlf,
+      windAsdPlf,
+    };
+  });
+
+  const byCode = {} as Record<ShearWallCode, ComputedShearWallCap>;
+  for (const w of walls) byCode[w.code] = w;
+
+  return { sgFactor, unblockedAdjFactor, walls, byCode };
+}
+
+// ---------------------------------------------------------------------------
+// 4. ASPECT RATIO FACTOR & Co FACTOR (SDPWS 4.3.3.5)
+// ---------------------------------------------------------------------------
+export function calcAspectRatioFactor(swCode: ShearWallCode, aspectRatio: number): number {
+  if (aspectRatio > 3.5) return 0;
+  if (swCode === 'SW0' && aspectRatio > 2) return 0;
+  if (aspectRatio > 2) return 1.25 - 0.125 * aspectRatio;
+  return 1;
+}
+
+export function calcPerforatedCo(fullHeightRatio: number, maxOpeningHeightRatio: number): number {
+  if (!Number.isFinite(fullHeightRatio) || !Number.isFinite(maxOpeningHeightRatio)) return 0;
+
+  let colIdx = 4;
+  for (let i = 0; i < CO_OPENING_THRESHOLDS.length; i++) {
+    if (maxOpeningHeightRatio < CO_OPENING_THRESHOLDS[i]) {
+      colIdx = i;
+      break;
+    }
+  }
+  const colValues = CO_TABLE.map((row) => row[colIdx]);
+  const x = Math.max(0.1, Math.min(1.0, fullHeightRatio));
+  for (let i = 0; i < CO_FULL_HEIGHT_RATIOS.length - 1; i++) {
+    const x0 = CO_FULL_HEIGHT_RATIOS[i];
+    const x1 = CO_FULL_HEIGHT_RATIOS[i + 1];
+    if (x >= x0 && x <= x1) {
+      const y0 = colValues[i];
+      const y1 = colValues[i + 1];
+      return y0 + ((x - x0) / (x1 - x0)) * (y1 - y0);
+    }
+  }
+  return colValues[colValues.length - 1];
+}
+
+// ---------------------------------------------------------------------------
+// 5. PERFORATED & SEGMENTED SHEAR WALL + HDU (matches PERF/SEG & HDU sheets)
+// ---------------------------------------------------------------------------
+export interface ComputedPerfWall extends PerfWallRow {
+  aspectRatio: number | null;
+  percentFullHeight: number | null;
+  openingHeightRatio: number | null;
+  coFactor: number;
+  aspectFactor: number;
+  baseWindPlf: number;
+  designWindPlf: number;
+  windCapLb: number;
+  baseSeismicPlf: number;
+  designSeismicPlf: number;
+  seismicCapLb: number;
+}
+
+export interface ComputedSegWall extends SegWallRow {
+  aspectRatio: number | null;
+  aspectFactor: number;
+  baseWindPlf: number;
+  designWindPlf: number;
+  windCapLb: number;
+  baseSeismicPlf: number;
+  designSeismicPlf: number;
+  seismicCapLb: number;
+}
+
+export interface HoldDownResult {
+  wallLengthRefFt: number;
+  wallHeightFt: number;
+  sumFullHeightFt: number;
+  coFactor: number | null;
+  deadLoadWLb: number;
+  shearForceVLb: number;
+  overturningMomentMo: number;
+  resistingMomentMd: number;
+  requiredMomentMr: number;
+  tensionForceTLb: number;
+  notRequired: boolean;
+  selectedModel: string | null;
+  selectedCapacityLb: number | null;
+  callout: string;
+}
+
+export interface GridLineResult {
+  windAreaSqFt: number;
+  windPressurePsf: number;
+  windForceLb: number;
+  windCapacityLb: number;
+  windPass: boolean;
+  windDc: number;
+
+  storySeismicShearLb: number;
+  seismicTribWidthFt: number;
+  seismicProportion: number;
+  seismicForceLb: number;
+  seismicCapacityLb: number;
+  seismicPass: boolean;
+  seismicDc: number;
+
+  perfWalls: ComputedPerfWall[];
+  segWalls: ComputedSegWall[];
+  holdDown: HoldDownResult;
+}
+
+export function calcGridLine(
+  gl: GridLineItem,
+  windPressurePsf: number,
+  seismicResult: SeismicResult,
+  caps: ShearCapacityTableResult
+): GridLineResult {
+  const windAreaSqFt =
+    Math.max(0, gl.windHeight1Ft) * Math.max(0, gl.windWidth1Ft) +
+    Math.max(0, gl.windHeight2Ft) * Math.max(0, gl.windWidth2Ft);
+  const windForceLb = windPressurePsf * windAreaSqFt;
+
+  const storySeismicShearLb = seismicResult.storyShearResisted[gl.story] ?? 0;
+  const seismicTribWidthFt =
+    gl.seismicTribWidthFt !== null ? gl.seismicTribWidthFt : gl.windWidth1Ft;
+  const seismicProportion =
+    gl.totalBuildingWidthFt > 0 ? seismicTribWidthFt / gl.totalBuildingWidthFt : 0;
+  const seismicForceLb = storySeismicShearLb * seismicProportion;
+
+  let perfWalls: ComputedPerfWall[] = [];
+  let segWalls: ComputedSegWall[] = [];
+  let windCapacityLb = 0;
+  let seismicCapacityLb = 0;
+
+  if (gl.method === 'PERF') {
+    perfWalls = gl.perfWalls.map((row) => {
+      const aspectRatio = row.shortestSegFt > 0 ? row.wallHeightFt / row.shortestSegFt : null;
+      const percentFullHeight =
+        row.perfLengthFt > 0 ? row.fullHeightLengthFt / row.perfLengthFt : null;
+      const openingHeightRatio =
+        row.wallHeightFt > 0 ? row.openingHeightFt / row.wallHeightFt : null;
+      const coFactor =
+        percentFullHeight !== null && openingHeightRatio !== null
+          ? calcPerforatedCo(percentFullHeight, openingHeightRatio)
+          : 0;
+      const aspectFactor =
+        aspectRatio !== null ? calcAspectRatioFactor(row.swCode, aspectRatio) : 0;
+      const spec = caps.byCode[row.swCode];
+      const baseWindPlf = spec?.windAsdPlf ?? 0;
+      const baseSeismicPlf = spec?.seismicAsdPlf ?? 0;
+      const designWindPlf = aspectFactor * baseWindPlf * coFactor;
+      const designSeismicPlf = aspectFactor * baseSeismicPlf * coFactor;
+      const windCapLb = designWindPlf * row.perfLengthFt;
+      const seismicCapLb = designSeismicPlf * row.perfLengthFt;
+      return {
+        ...row,
+        aspectRatio,
+        percentFullHeight,
+        openingHeightRatio,
+        coFactor,
+        aspectFactor,
+        baseWindPlf,
+        designWindPlf,
+        windCapLb,
+        baseSeismicPlf,
+        designSeismicPlf,
+        seismicCapLb,
+      };
+    });
+    windCapacityLb = perfWalls.reduce((s, r) => s + r.windCapLb, 0);
+    seismicCapacityLb = perfWalls.reduce((s, r) => s + r.seismicCapLb, 0);
+  } else {
+    segWalls = gl.segWalls.map((row) => {
+      const aspectRatio = row.lengthFt > 0 ? row.heightFt / row.lengthFt : null;
+      const aspectFactor =
+        aspectRatio !== null ? calcAspectRatioFactor(row.swCode, aspectRatio) : 0;
+      const spec = caps.byCode[row.swCode];
+      const baseWindPlf = spec?.windAsdPlf ?? 0;
+      const baseSeismicPlf = spec?.seismicAsdPlf ?? 0;
+      const designWindPlf = aspectFactor * baseWindPlf;
+      const designSeismicPlf = aspectFactor * baseSeismicPlf;
+      const windCapLb = designWindPlf * row.lengthFt;
+      const seismicCapLb = designSeismicPlf * row.lengthFt;
+      return {
+        ...row,
+        aspectRatio,
+        aspectFactor,
+        baseWindPlf,
+        designWindPlf,
+        windCapLb,
+        baseSeismicPlf,
+        designSeismicPlf,
+        seismicCapLb,
+      };
+    });
+    windCapacityLb = segWalls.reduce((s, r) => s + r.windCapLb, 0);
+    seismicCapacityLb = segWalls.reduce((s, r) => s + r.seismicCapLb, 0);
+  }
+
+  const windPass = windCapacityLb > windForceLb;
+  const seismicPass = seismicCapacityLb > seismicForceLb;
+  const windDc = windCapacityLb > 0 ? windForceLb / windCapacityLb : windForceLb > 0 ? Infinity : 0;
+  const seismicDc =
+    seismicCapacityLb > 0 ? seismicForceLb / seismicCapacityLb : seismicForceLb > 0 ? Infinity : 0;
+
+  // Hold-down / Overturning check (PERF X Y HDU / SEG. X Y HDU)
+  let wallLengthRefFt = 0;
+  let wallHeightFt = 0;
+  let sumFullHeightFt = 0;
+  let coFactor: number | null = null;
+
+  if (gl.method === 'PERF' && perfWalls.length > 0) {
+    wallLengthRefFt = perfWalls[0].perfLengthFt;
+    wallHeightFt = perfWalls[0].wallHeightFt;
+    sumFullHeightFt = perfWalls.slice(0, 4).reduce((s, r) => s + r.fullHeightLengthFt, 0);
+    coFactor = perfWalls[0].coFactor;
+  } else if (gl.method === 'SEG' && segWalls.length > 0) {
+    wallLengthRefFt = segWalls.reduce((s, r) => s + r.lengthFt, 0);
+    wallHeightFt = segWalls[0].heightFt;
+    sumFullHeightFt = wallLengthRefFt;
+    coFactor = null;
+  }
+
+  const deadLoadWLb = 15 * 5 * sumFullHeightFt;
+  const shearForceVLb =
+    gl.overturningSource === 'Wind'
+      ? windForceLb
+      : gl.overturningSource === 'Seismic'
+        ? seismicForceLb
+        : Math.max(windForceLb, seismicForceLb);
+
+  const overturningMomentMo = wallHeightFt * shearForceVLb;
+  const resistingMomentMd = (deadLoadWLb * wallLengthRefFt) / 2;
+  const requiredMomentMr = overturningMomentMo - resistingMomentMd;
+  const notRequired = requiredMomentMr < 0;
+  const tensionForceTLb =
+    !notRequired && wallLengthRefFt > 0 ? requiredMomentMr / wallLengthRefFt : 0;
+
+  let selectedModel: string | null = null;
+  let selectedCapacityLb: number | null = null;
+  let callout = '';
+
+  if (notRequired) {
+    callout = 'Hold downs not required. Dead load resists overturning forces.';
+  } else if (gl.tieType === 'Hold Down') {
+    const match = HOLD_DOWN_OPTIONS.find((h) => tensionForceTLb < h.capacityLb);
+    if (match) {
+      selectedModel = match.model;
+      selectedCapacityLb = match.capacityLb;
+      callout = match.callout;
+    } else {
+      callout = 'Simpson hold downs do not adequately resist overturning forces.';
+    }
+  } else {
+    const match = STRAP_TIE_OPTIONS.find((st) => tensionForceTLb < st.capacityLb);
+    if (match) {
+      selectedModel = match.model;
+      selectedCapacityLb = match.capacityLb;
+      callout = match.callout;
+    } else {
+      callout = 'Strap ties do not adequately resist overturning forces.';
+    }
+  }
+
+  return {
+    windAreaSqFt,
+    windPressurePsf,
+    windForceLb,
+    windCapacityLb,
+    windPass,
+    windDc,
+    storySeismicShearLb,
+    seismicTribWidthFt,
+    seismicProportion,
+    seismicForceLb,
+    seismicCapacityLb,
+    seismicPass,
+    seismicDc,
+    perfWalls,
+    segWalls,
+    holdDown: {
+      wallLengthRefFt,
+      wallHeightFt,
+      sumFullHeightFt,
+      coFactor,
+      deadLoadWLb,
+      shearForceVLb,
+      overturningMomentMo,
+      resistingMomentMd,
+      requiredMomentMr,
+      tensionForceTLb,
+      notRequired,
+      selectedModel,
+      selectedCapacityLb,
+      callout,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 6. APA PORTAL FRAME / LRP (matches hidden `LRP` sheet)
+// ---------------------------------------------------------------------------
+export interface LrpResult {
+  areaSqFt: number;
+  windPressurePsf: number;
+  windForceLb: number;
+  cap8ftLb: number;
+  cap10ftLb: number;
+  perFrameCapLb: number;
+  totalCapacityLb: number;
+  pass: boolean;
+}
+
+export function calcLrp(item: LrpItem, projectWindPsf: number): LrpResult {
+  const areaSqFt = Math.max(0, item.windHeightFt) * Math.max(0, item.windWidthFt);
+  const windPressurePsf = item.windPressurePsf !== null ? item.windPressurePsf : projectWindPsf;
+  const windForceLb = windPressurePsf * areaSqFt;
+
+  const { w1, w2, h1, h2, asdW1H1, asdW1H2, asdW2H1, asdW2H2 } = LRP_TABLE;
+  const cap8ftLb = asdW1H1 + ((item.panelWidthIn - w1) * (asdW2H1 - asdW1H1)) / (w2 - w1);
+  const cap10ftLb = asdW1H2 + ((item.panelWidthIn - w1) * (asdW2H2 - asdW1H2)) / (w2 - w1);
+  const perFrameCapLb = cap10ftLb + ((h2 - item.panelHeightFt) * (cap8ftLb - cap10ftLb)) / (h2 - h1);
+  const totalCapacityLb =
+    item.bothSides ? perFrameCapLb * item.panelCount * 2 : perFrameCapLb * item.panelCount;
+
+  return {
+    areaSqFt,
+    windPressurePsf,
+    windForceLb,
+    cap8ftLb,
+    cap10ftLb,
+    perFrameCapLb,
+    totalCapacityLb,
+    pass: totalCapacityLb > windForceLb,
+  };
+}

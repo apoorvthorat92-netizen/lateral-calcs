@@ -1,0 +1,176 @@
+import {
+  FIELD_NAIL_OPTIONS,
+  HOLD_DOWN_OPTIONS,
+  STRAP_TIE_OPTIONS,
+  STUD_SPACING_OPTIONS,
+} from '../lib/constants';
+import type { ShearCapacityTableResult } from '../lib/calculations';
+import type { FieldNailSpacing, LateralProjectState, StudSpacing } from '../lib/types';
+
+interface CapacitiesViewProps {
+  state: LateralProjectState;
+  caps: ShearCapacityTableResult;
+  onChange: (updater: (prev: LateralProjectState) => LateralProjectState) => void;
+}
+
+const fmt = (n: number, d = 1) =>
+  Number.isFinite(n) ? n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
+
+export function CapacitiesView({ state, caps, onChange }: CapacitiesViewProps) {
+  const { shearConfig } = state;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+      <section className="panel">
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title">Allowable Shear Wall Capacities (2021 SDPWS Table 4.3A)</h2>
+            <p className="field-hint">
+              Specific Gravity G = {shearConfig.specificGravity.toFixed(2)} → SG Factor ={' '}
+              {caps.sgFactor.toFixed(2)} &nbsp;|&nbsp; Wind ASD ÷ {shearConfig.windAsdFactor}{' '}
+              &nbsp;|&nbsp; Seismic ASD ÷ {shearConfig.seismicAsdFactor}
+            </p>
+          </div>
+          <span className="data-version-tag">
+            Unblocked Adj (4.3.3.2): {caps.unblockedAdjFactor.toFixed(2)}
+          </span>
+        </div>
+        <div className="panel-body">
+          <div className="grid-2" style={{ maxWidth: 520 }}>
+            <div className="field-group">
+              <label className="field-label">Unblocked Stud Spacing (SW0)</label>
+              <select
+                className="select-input"
+                value={shearConfig.unblockedStudSpacing}
+                onChange={(e) =>
+                  onChange((p) => ({
+                    ...p,
+                    shearConfig: {
+                      ...p.shearConfig,
+                      unblockedStudSpacing: e.target.value as StudSpacing,
+                    },
+                  }))
+                }
+              >
+                {STUD_SPACING_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field-group">
+              <label className="field-label">Unblocked Field Nail (Edge 6&quot; O.C.)</label>
+              <select
+                className="select-input"
+                value={shearConfig.unblockedFieldNail}
+                onChange={(e) =>
+                  onChange((p) => ({
+                    ...p,
+                    shearConfig: {
+                      ...p.shearConfig,
+                      unblockedFieldNail: e.target.value as FieldNailSpacing,
+                    },
+                  }))
+                }
+              >
+                {FIELD_NAIL_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Type</th>
+                  <th>Description</th>
+                  <th className="num">Side 1 Nom</th>
+                  <th className="num">Side 2 Nom</th>
+                  <th className="num">Seismic ASD (plf)</th>
+                  <th className="num">Wind ASD (plf)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {caps.walls.map((w) => (
+                  <tr key={w.code}>
+                    <td><strong>{w.code}</strong></td>
+                    <td>
+                      <span className={`status-badge ${w.blocked ? 'info' : 'ok'}`}>
+                        {w.blocked ? 'Blocked' : 'Unblocked'}
+                      </span>
+                    </td>
+                    <td>{w.description}</td>
+                    <td className="num">{fmt(w.side1Nominal, 0)}</td>
+                    <td className="num">{fmt(w.side2Nominal, 0)}</td>
+                    <td className="num"><strong>{fmt(w.seismicAsdPlf, 1)}</strong></td>
+                    <td className="num"><strong>{fmt(w.windAsdPlf, 1)}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid-2">
+        <section className="panel">
+          <div className="panel-header">
+            <h3 className="panel-title">Simpson Hold-Down Capacities</h3>
+          </div>
+          <div className="panel-body">
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th className="num">Allowable Load (lb)</th>
+                    <th>Callout</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {HOLD_DOWN_OPTIONS.map((h) => (
+                    <tr key={h.model}>
+                      <td><strong>{h.model}</strong></td>
+                      <td className="num">{fmt(h.capacityLb, 0)}</td>
+                      <td style={{ fontSize: '0.78rem' }}>{h.callout}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section className="panel">
+          <div className="panel-header">
+            <h3 className="panel-title">Simpson Steel Strap Tie Capacities</h3>
+          </div>
+          <div className="panel-body">
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th className="num">Allowable Load (lb)</th>
+                    <th>Callout</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {STRAP_TIE_OPTIONS.map((s) => (
+                    <tr key={s.model}>
+                      <td><strong>{s.model}</strong></td>
+                      <td className="num">{fmt(s.capacityLb, 0)}</td>
+                      <td style={{ fontSize: '0.78rem' }}>{s.callout}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

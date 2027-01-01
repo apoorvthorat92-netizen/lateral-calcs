@@ -1,0 +1,77 @@
+import { createDefaultState } from './constants';
+import type { LateralProjectState } from './types';
+
+const STORAGE_KEY = 'lateral-calcs-project-v1';
+
+export function createId(prefix = 'id'): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function loadProjectState(): LateralProjectState {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultState();
+    const parsed = JSON.parse(raw) as Partial<LateralProjectState>;
+    const def = createDefaultState();
+    return {
+      project: { ...def.project, ...(parsed.project ?? {}) },
+      wind: { ...def.wind, ...(parsed.wind ?? {}) },
+      seismic: {
+        ...def.seismic,
+        ...(parsed.seismic ?? {}),
+        roofLoads: parsed.seismic?.roofLoads ?? def.seismic.roofLoads,
+        upperFloorLoads: parsed.seismic?.upperFloorLoads ?? def.seismic.upperFloorLoads,
+        secondFloorLoads: parsed.seismic?.secondFloorLoads ?? def.seismic.secondFloorLoads,
+      },
+      shearConfig: { ...def.shearConfig, ...(parsed.shearConfig ?? {}) },
+      gridLines: Array.isArray(parsed.gridLines) ? parsed.gridLines : def.gridLines,
+      lrpItems: Array.isArray(parsed.lrpItems) ? parsed.lrpItems : def.lrpItems,
+    };
+  } catch {
+    return createDefaultState();
+  }
+}
+
+export function saveProjectState(state: LateralProjectState): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function downloadProjectJson(state: LateralProjectState): void {
+  const slug = (state.project.projectNumber || state.project.name || 'lateral-project')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slug || 'lateral-project'}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function parseProjectJson(text: string): LateralProjectState {
+  const parsed = JSON.parse(text) as Partial<LateralProjectState>;
+  if (!parsed || typeof parsed !== 'object' || !parsed.project || !parsed.wind || !parsed.seismic) {
+    throw new Error('Invalid Lateral Calcs project JSON file.');
+  }
+  const def = createDefaultState();
+  return {
+    project: { ...def.project, ...parsed.project },
+    wind: { ...def.wind, ...parsed.wind },
+    seismic: {
+      ...def.seismic,
+      ...parsed.seismic,
+      roofLoads: parsed.seismic.roofLoads ?? [],
+      upperFloorLoads: parsed.seismic.upperFloorLoads ?? [],
+      secondFloorLoads: parsed.seismic.secondFloorLoads ?? [],
+    },
+    shearConfig: { ...def.shearConfig, ...(parsed.shearConfig ?? {}) },
+    gridLines: Array.isArray(parsed.gridLines) ? parsed.gridLines : [],
+    lrpItems: Array.isArray(parsed.lrpItems) ? parsed.lrpItems : [],
+  };
+}

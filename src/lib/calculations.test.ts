@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import {
+  calcAspectRatioFactor,
+  calcLrp,
+  calcPerforatedCo,
+  calcSeismicLoads,
+  calcShearCapacities,
+  calcWindPressure,
+} from './calculations';
+import { createDefaultState } from './constants';
+
+describe('Excel parity: Wind Pressure', () => {
+  it('matches cached Wind & Wind Pressure sheet values for default case', () => {
+    const res = calcWindPressure({
+      windSpeedMph: 115,
+      heightFt: 0,
+      groundElevationFt: 0,
+      exposure: 'C',
+      enclosure: 'Partially Enclosed',
+      zone: 'A',
+      kzt: 1,
+      riskCategory: 'II',
+      lengthFt: 40,
+      widthFt: 40,
+      roofPitchX12: 8,
+      gustFactorG: 0.85,
+      kd: 0.85,
+    });
+    expect(res.kz).toBeCloseTo(0.848884, 5);
+    expect(res.qzPsf).toBeCloseTo(24.428849, 4);
+    expect(res.ultimatePressurePsf).toBeCloseTo(26.993878, 4);
+    expect(res.asdRawPsf).toBeCloseTo(16.196327, 4);
+    expect(res.designPressurePsf).toBeCloseTo(16.196327, 4);
+    expect(res.minimumGoverned).toBe(false);
+  });
+
+  it('enforces minimum 16 psf for wall zone A/C', () => {
+    const res = calcWindPressure({
+      ...createDefaultState().wind,
+      windSpeedMph: 90,
+      zone: 'A',
+    });
+    expect(res.designPressurePsf).toBe(16);
+    expect(res.minimumGoverned).toBe(true);
+  });
+
+  it('enforces minimum 8 psf for roof zone B/D', () => {
+    const res = calcWindPressure({
+      ...createDefaultState().wind,
+      windSpeedMph: 70,
+      zone: 'B',
+    });
+    expect(res.designPressurePsf).toBe(8);
+    expect(res.minimumGoverned).toBe(true);
+  });
+});
+
+describe('Excel parity: Shear Capacities (Hem-Fir G=0.43)', () => {
+  const caps = calcShearCapacities({
+    specificGravity: 0.43,
+    windAsdFactor: 2.0,
+    seismicAsdFactor: 2.8,
+    unblockedStudSpacing: '16" O.C.',
+    unblockedFieldNail: '12" O.C.',
+  });
+
+  it('matches SG factor and unblocked Table 4.3.3.2 factor', () => {
+    expect(caps.sgFactor).toBeCloseTo(0.93, 5);
+    expect(caps.unblockedAdjFactor).toBeCloseTo(0.6, 5);
+  });
+
+  it('matches SW0..SW5 ASD capacities from Excel', () => {
+    expect(caps.byCode.SW0.windAsdPlf).toBeCloseTo(199.485, 3);
+    expect(caps.byCode.SW0.seismicAsdPlf).toBeCloseTo(142.489, 2);
+    expect(caps.byCode.SW1.windAsdPlf).toBeCloseTo(332.475, 3);
+    expect(caps.byCode.SW1.seismicAsdPlf).toBeCloseTo(237.482, 2);
+    expect(caps.byCode.SW2.windAsdPlf).toBeCloseTo(476.625, 3);
+    expect(caps.byCode.SW2.seismicAsdPlf).toBeCloseTo(340.446, 2);
+    expect(caps.byCode.SW3.windAsdPlf).toBeCloseTo(657.975, 3);
+    expect(caps.byCode.SW3.seismicAsdPlf).toBeCloseTo(469.982, 2);
+    expect(caps.byCode.SW4.windAsdPlf).toBeCloseTo(802.125, 3);
+    expect(caps.byCode.SW4.seismicAsdPlf).toBeCloseTo(572.946, 2);
+    expect(caps.byCode.SW5.windAsdPlf).toBeCloseTo(1027.65, 3);
+    expect(caps.byCode.SW5.seismicAsdPlf).toBeCloseTo(734.036, 2);
+  });
+});
+
+describe('Excel parity: Aspect ratio, Co, Seismic, and LRP', () => {
+  it('calculates aspect ratio factor correctly', () => {
+    expect(calcAspectRatioFactor('SW1', 2.0)).toBe(1);
+    expect(calcAspectRatioFactor('SW1', 3.0)).toBeCloseTo(0.875, 4);
+    expect(calcAspectRatioFactor('SW1', 3.6)).toBe(0);
+    expect(calcAspectRatioFactor('SW0', 2.1)).toBe(0);
+  });
+
+  it('interpolates Table 4.3.3.5 Co factor', () => {
+    expect(calcPerforatedCo(1.0, 0.5)).toBeCloseTo(1.0, 3);
+    expect(calcPerforatedCo(0.5, 0.9)).toBeCloseTo(0.5, 2);
+    expect(calcPerforatedCo(0.5, 0.6)).toBeCloseTo(0.67, 2);
+  });
+
+  it('matches Seismic snow load rule (>30 psf => 25%)', () => {
+    const s = createDefaultState().seismic;
+    expect(calcSeismicLoads({ ...s, baseSnowPsf: 30 }).seismicSnowPsf).toBe(0);
+    expect(calcSeismicLoads({ ...s, baseSnowPsf: 40 }).seismicSnowPsf).toBe(10);
+  });
+
+  it('matches LRP hidden sheet cached values (24"x10\' both sides = 4000 lb)', () => {
+    const res = calcLrp(
+      {
+        id: 't1',
+        location: 'Grid C',
+        description: 'Garage',
+        windHeightFt: 20,
+        windWidthFt: 10.75,
+        panelWidthIn: 24,
+        panelHeightFt: 10,
+        panelCount: 2,
+        bothSides: true,
+        windPressurePsf: 16,
+      },
+      16.2
+    );
+    expect(res.areaSqFt).toBe(215);
+    expect(res.windForceLb).toBe(3440);
+    expect(res.perFrameCapLb).toBe(1000);
+    expect(res.totalCapacityLb).toBe(4000);
+    expect(res.pass).toBe(true);
+  });
+});
