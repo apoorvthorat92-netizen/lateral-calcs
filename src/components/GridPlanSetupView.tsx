@@ -444,7 +444,7 @@ export function GridPlanSetupView({
           </div>
 
           {/* EDITABLE GRID SPACING & TRIBUTARY TABLES */}
-          <div className="grid-2">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             {/* Horizontal Grids (A, B, C...) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

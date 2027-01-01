@@ -1219,7 +1219,7 @@ export function ShearWallsView({
                     </div>
                   </div>
                   <div className="table-wrap">
-                    <table className="data-table">
+                    <table className="data-table" style={{ fontSize: '0.78rem' }}>
                       <thead>
                         <tr>
                           <th>Wall</th>
@@ -1227,18 +1227,18 @@ export function ShearWallsView({
                           <th>SW</th>
                           <th className="num">Shear (lb)</th>
                           <th className="num" title="Permanent dead load bearing on wall (no live or snow)">
-                            Dead Load (plf)
+                            DL (plf)
                           </th>
                           <th className="num" title="ASD roof wind uplift deducted when Wind governs">
-                            Roof Uplift (plf)
+                            Uplift (plf)
                           </th>
                           <th className="num" title="Hold-down tension carried down from a stacked wall above (0 for top/single story)">
-                            Tension Above (lb)
+                            T Above (lb)
                           </th>
-                          <th className="num">Total DL (lb)</th>
+                          <th className="num">DL (lb)</th>
                           <th className="num">Tension (lb)</th>
                           <th>Selected Tie</th>
-                          <th className="num">Capacity (lb)</th>
+                          <th className="num">Cap (lb)</th>
                           <th className="center">Status</th>
                         </tr>
                       </thead>
@@ -1278,15 +1278,16 @@ export function ShearWallsView({
                                 {wh.label}
                               </span>
                             </td>
-                            <td>{wh.wallType === 'PERF' ? 'Perforated' : 'Segmented'}</td>
-                            <td>{wh.swCode}</td>
-                            <td className="num">{fmt(wh.shearShareLb, 0)}</td>
-                            <td className="num" style={{ width: 96 }}>
+                            <td style={{ whiteSpace: 'nowrap' }}>{wh.wallType === 'PERF' ? 'Perf' : 'Seg'}</td>
+                            <td style={{ whiteSpace: 'nowrap' }}>{wh.swCode}</td>
+                            <td className="num" style={{ whiteSpace: 'nowrap' }}>{fmt(wh.shearShareLb, 0)}</td>
+                            <td className="num" style={{ width: 76 }}>
                               <input
                                 type="number"
                                 min={0}
                                 step={10}
                                 className="compact-input"
+                                style={{ width: 68 }}
                                 aria-label={`Permanent dead load plf for ${wh.label}`}
                                 value={wh.deadLoadPlf}
                                 onChange={(e) =>
@@ -1296,12 +1297,13 @@ export function ShearWallsView({
                                 }
                               />
                             </td>
-                            <td className="num" style={{ width: 108 }}>
+                            <td className="num" style={{ width: 76 }}>
                               <input
                                 type="number"
                                 min={0}
                                 step={10}
                                 className="compact-input"
+                                style={{ width: 68 }}
                                 aria-label={`Concurrent ASD wind uplift plf for ${wh.label}`}
                                 value={wh.windUpliftPlf}
                                 onChange={(e) =>
@@ -1311,12 +1313,13 @@ export function ShearWallsView({
                                 }
                               />
                             </td>
-                            <td className="num" style={{ width: 112 }}>
+                            <td className="num" style={{ width: 84 }}>
                               <input
                                 type="number"
                                 min={0}
                                 step={50}
                                 className="compact-input"
+                                style={{ width: 76 }}
                                 aria-label={`Hold-down tension from story above lb for ${wh.label}`}
                                 value={wh.tensionAboveLb}
                                 onChange={(e) =>
@@ -1326,15 +1329,15 @@ export function ShearWallsView({
                                 }
                               />
                             </td>
-                            <td className="num">{fmt(wh.deadLoadWLb, 0)}</td>
-                            <td className="num">
+                            <td className="num" style={{ whiteSpace: 'nowrap' }}>{fmt(wh.deadLoadWLb, 0)}</td>
+                            <td className="num" style={{ whiteSpace: 'nowrap' }}>
                               <strong>{fmt(wh.tensionForceTLb, 0)}</strong>
                               {isGov ? ' *' : ''}
                             </td>
-                            <td style={{ fontWeight: 600, color: ok ? (wh.notRequired ? 'var(--ink-muted)' : '#c2410c') : 'var(--danger)' }}>
-                              {wh.selectedModel ?? (wh.notRequired ? 'None required' : 'Exceeds catalog')}
+                            <td style={{ fontWeight: 600, whiteSpace: 'nowrap', color: ok ? (wh.notRequired ? 'var(--ink-muted)' : '#c2410c') : 'var(--danger)' }}>
+                              {wh.selectedModel ?? (wh.notRequired ? 'None req’d' : 'Exceeds')}
                             </td>
-                            <td className="num">
+                            <td className="num" style={{ whiteSpace: 'nowrap' }}>
                               {wh.selectedCapacityLb !== null ? fmt(wh.selectedCapacityLb, 0) : '—'}
                             </td>
                             <td className="center">
