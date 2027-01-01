@@ -185,4 +185,110 @@ describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
     expect(res.items[1].positionFt).toBe(16);
     expect(res.items[2].positionFt).toBe(40);
   });
+
+  it('combines perforated and segmented walls on the same grid line with proportional hold-down checks', () => {
+    const state = createDefaultState();
+    const seis = calcSeismicLoads(state.seismic, 'ASCE_7_16');
+    const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
+
+    const mixedGrid = {
+      ...state.gridLines[0],
+      perfWalls: [
+        {
+          id: 'p1',
+          swCode: 'SW2' as const,
+          perfLengthFt: 20,
+          fullHeightLengthFt: 12,
+          shortestSegFt: 4,
+          wallHeightFt: 9,
+          openingHeightFt: 6,
+        },
+      ],
+      segWalls: [
+        {
+          id: 's1',
+          swCode: 'SW1' as const,
+          lengthFt: 8,
+          heightFt: 9,
+        },
+      ],
+      overturningSource: 'Wind' as const,
+      tieType: 'Hold Down' as const,
+    };
+
+    const res = calcGridLine(mixedGrid, 17.21, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(res.effectiveMethod).toBe('MIXED');
+    expect(res.perfWindCapacityLb).toBeGreaterThan(0);
+    expect(res.segWindCapacityLb).toBeGreaterThan(0);
+    expect(res.windCapacityLb).toBeCloseTo(res.perfWindCapacityLb + res.segWindCapacityLb, 6);
+    expect(res.seismicCapacityLb).toBeCloseTo(res.perfSeismicCapacityLb + res.segSeismicCapacityLb, 6);
+
+    expect(res.wallHoldDowns).toHaveLength(2);
+    expect(res.wallHoldDowns[0].label).toBe('P1');
+    expect(res.wallHoldDowns[0].equationRef).toContain('4.3-8');
+    expect(res.wallHoldDowns[1].label).toBe('S1');
+    expect(res.wallHoldDowns[1].equationRef).toContain('4.3-7');
+
+    // Proportional shear shares sum to total grid shear
+    const sumShare = res.wallHoldDowns.reduce((s, w) => s + w.shearShareLb, 0);
+    expect(sumShare).toBeCloseTo(res.holdDown.totalGridShearLb, 4);
+
+    // Governing hold-down matches max tension across all walls
+    const maxT = Math.max(...res.wallHoldDowns.map((w) => w.tensionForceTLb));
+    expect(res.holdDown.tensionForceTLb).toBeCloseTo(maxT, 6);
+
+    // Mixed collector/drag-strut note included
+    expect(res.codeWarnings.some((w) => w.includes('Combined perforated and segmented'))).toBe(true);
+  });
+
+  it('caps perforated full-height length at Lt and emits a warning when ΣFull > Lt', () => {
+    const state = createDefaultState();
+    const seis = calcSeismicLoads(state.seismic, 'ASCE_7_16');
+    const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
+
+    const twoPerfGrid = {
+      ...state.gridLines[0],
+      perfWalls: [
+        {
+          id: 'p1',
+          swCode: 'SW2' as const,
+          perfLengthFt: 24,
+          fullHeightLengthFt: 16,
+          shortestSegFt: 4,
+          wallHeightFt: 9,
+          openingHeightFt: 6,
+        },
+        {
+          id: 'p2',
+          swCode: 'SW2' as const,
+          perfLengthFt: 10,
+          fullHeightLengthFt: 12,
+          shortestSegFt: 4,
+          wallHeightFt: 9,
+          openingHeightFt: 6,
+        },
+      ],
+      segWalls: [],
+    };
+
+    const res = calcGridLine(twoPerfGrid, 17.21, seis, hfCaps, 0.364, 'D1', 'SDPWS_2021', 'ASCE_7_16', 'IBC_2021');
+    expect(res.effectiveMethod).toBe('PERF');
+    expect(res.wallHoldDowns).toHaveLength(2);
+    expect(res.wallHoldDowns[1].label).toBe('P2');
+    expect(res.wallHoldDowns[1].effectiveFullHeightFt).toBe(10);
+    expect(res.codeWarnings.some((w) => w.includes('P2') && w.includes('capped at 10 ft'))).toBe(true);
+  });
+
+  it('handles empty grid lines gracefully with effectiveMethod NONE', () => {
+    const state = createDefaultState();
+    const seis = calcSeismicLoads(state.seismic, 'ASCE_7_16');
+    const hfCaps = calcShearCapacities({ ...state.shearConfig, specificGravity: 0.43 });
+    const emptyGrid = { ...state.gridLines[0], perfWalls: [], segWalls: [] };
+
+    const res = calcGridLine(emptyGrid, 17.21, seis, hfCaps);
+    expect(res.effectiveMethod).toBe('NONE');
+    expect(res.wallHoldDowns).toHaveLength(0);
+    expect(res.holdDown.notRequired).toBe(true);
+    expect(res.windCapacityLb).toBe(0);
+  });
 });

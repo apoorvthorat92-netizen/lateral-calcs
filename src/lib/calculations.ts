@@ -395,8 +395,35 @@ export interface ComputedSegWall extends SegWallRow {
   seismicCapLb: number;
 }
 
+export type EffectiveWallMethod = 'PERF' | 'SEG' | 'MIXED' | 'NONE';
+
+export interface WallHoldDownResult {
+  wallKey: string;
+  label: string;
+  wallType: 'PERF' | 'SEG';
+  swCode: string;
+  equationRef: string;
+  deadLoadFactor: number;
+  shearShareLb: number;
+  wallLengthRefFt: number;
+  wallHeightFt: number;
+  effectiveFullHeightFt: number;
+  coFactor: number | null;
+  deadLoadWLb: number;
+  overturningMomentMo: number;
+  resistingMomentMd: number;
+  requiredMomentMr: number;
+  tensionForceTLb: number;
+  notRequired: boolean;
+  selectedModel: string | null;
+  selectedCapacityLb: number | null;
+  callout: string;
+}
+
 export interface HoldDownResult {
   equationRef: string;
+  governingLabel: string | null;
+  totalGridShearLb: number;
   deadLoadFactor: number;
   wallLengthRefFt: number;
   wallHeightFt: number;
@@ -415,9 +442,12 @@ export interface HoldDownResult {
 }
 
 export interface GridLineResult {
+  effectiveMethod: EffectiveWallMethod;
   windAreaSqFt: number;
   windPressurePsf: number;
   windForceLb: number;
+  perfWindCapacityLb: number;
+  segWindCapacityLb: number;
   windCapacityLb: number;
   windPass: boolean;
   windDc: number;
@@ -426,12 +456,15 @@ export interface GridLineResult {
   seismicTribWidthFt: number;
   seismicProportion: number;
   seismicForceLb: number;
+  perfSeismicCapacityLb: number;
+  segSeismicCapacityLb: number;
   seismicCapacityLb: number;
   seismicPass: boolean;
   seismicDc: number;
 
   perfWalls: ComputedPerfWall[];
   segWalls: ComputedSegWall[];
+  wallHoldDowns: WallHoldDownResult[];
   holdDown: HoldDownResult;
   codeWarnings: string[];
 }
@@ -462,75 +495,82 @@ export function calcGridLine(
     gl.totalBuildingWidthFt > 0 ? seismicTribWidthFt / gl.totalBuildingWidthFt : 0;
   const seismicForceLb = storySeismicShearLb * seismicProportion;
 
-  let perfWalls: ComputedPerfWall[] = [];
-  let segWalls: ComputedSegWall[] = [];
-  let windCapacityLb = 0;
-  let seismicCapacityLb = 0;
+  // Always evaluate BOTH perforated and segmented walls so mixed lines work seamlessly
+  const perfWalls: ComputedPerfWall[] = gl.perfWalls.map((row) => {
+    const aspectRatio = row.shortestSegFt > 0 ? row.wallHeightFt / row.shortestSegFt : null;
+    const percentFullHeight =
+      row.perfLengthFt > 0 ? row.fullHeightLengthFt / row.perfLengthFt : null;
+    const openingHeightRatio =
+      row.wallHeightFt > 0 ? row.openingHeightFt / row.wallHeightFt : null;
+    const coFactor =
+      percentFullHeight !== null && openingHeightRatio !== null
+        ? calcPerforatedCo(percentFullHeight, openingHeightRatio)
+        : 0;
+    const aspectFactor =
+      aspectRatio !== null ? calcAspectRatioFactor(row.swCode, aspectRatio) : 0;
+    const spec = caps.byCode[row.swCode];
+    const baseWindPlf = spec?.windAsdPlf ?? 0;
+    const baseSeismicPlf = spec?.seismicAsdPlf ?? 0;
+    const designWindPlf = aspectFactor * baseWindPlf * coFactor;
+    const designSeismicPlf = aspectFactor * baseSeismicPlf * coFactor;
+    const windCapLb = designWindPlf * row.perfLengthFt;
+    const seismicCapLb = designSeismicPlf * row.perfLengthFt;
+    return {
+      ...row,
+      aspectRatio,
+      percentFullHeight,
+      openingHeightRatio,
+      coFactor,
+      aspectFactor,
+      baseWindPlf,
+      designWindPlf,
+      windCapLb,
+      baseSeismicPlf,
+      designSeismicPlf,
+      seismicCapLb,
+    };
+  });
 
-  if (gl.method === 'PERF') {
-    perfWalls = gl.perfWalls.map((row) => {
-      const aspectRatio = row.shortestSegFt > 0 ? row.wallHeightFt / row.shortestSegFt : null;
-      const percentFullHeight =
-        row.perfLengthFt > 0 ? row.fullHeightLengthFt / row.perfLengthFt : null;
-      const openingHeightRatio =
-        row.wallHeightFt > 0 ? row.openingHeightFt / row.wallHeightFt : null;
-      const coFactor =
-        percentFullHeight !== null && openingHeightRatio !== null
-          ? calcPerforatedCo(percentFullHeight, openingHeightRatio)
-          : 0;
-      const aspectFactor =
-        aspectRatio !== null ? calcAspectRatioFactor(row.swCode, aspectRatio) : 0;
-      const spec = caps.byCode[row.swCode];
-      const baseWindPlf = spec?.windAsdPlf ?? 0;
-      const baseSeismicPlf = spec?.seismicAsdPlf ?? 0;
-      const designWindPlf = aspectFactor * baseWindPlf * coFactor;
-      const designSeismicPlf = aspectFactor * baseSeismicPlf * coFactor;
-      const windCapLb = designWindPlf * row.perfLengthFt;
-      const seismicCapLb = designSeismicPlf * row.perfLengthFt;
-      return {
-        ...row,
-        aspectRatio,
-        percentFullHeight,
-        openingHeightRatio,
-        coFactor,
-        aspectFactor,
-        baseWindPlf,
-        designWindPlf,
-        windCapLb,
-        baseSeismicPlf,
-        designSeismicPlf,
-        seismicCapLb,
-      };
-    });
-    windCapacityLb = perfWalls.reduce((s, r) => s + r.windCapLb, 0);
-    seismicCapacityLb = perfWalls.reduce((s, r) => s + r.seismicCapLb, 0);
-  } else {
-    segWalls = gl.segWalls.map((row) => {
-      const aspectRatio = row.lengthFt > 0 ? row.heightFt / row.lengthFt : null;
-      const aspectFactor =
-        aspectRatio !== null ? calcAspectRatioFactor(row.swCode, aspectRatio) : 0;
-      const spec = caps.byCode[row.swCode];
-      const baseWindPlf = spec?.windAsdPlf ?? 0;
-      const baseSeismicPlf = spec?.seismicAsdPlf ?? 0;
-      const designWindPlf = aspectFactor * baseWindPlf;
-      const designSeismicPlf = aspectFactor * baseSeismicPlf;
-      const windCapLb = designWindPlf * row.lengthFt;
-      const seismicCapLb = designSeismicPlf * row.lengthFt;
-      return {
-        ...row,
-        aspectRatio,
-        aspectFactor,
-        baseWindPlf,
-        designWindPlf,
-        windCapLb,
-        baseSeismicPlf,
-        designSeismicPlf,
-        seismicCapLb,
-      };
-    });
-    windCapacityLb = segWalls.reduce((s, r) => s + r.windCapLb, 0);
-    seismicCapacityLb = segWalls.reduce((s, r) => s + r.seismicCapLb, 0);
-  }
+  const segWalls: ComputedSegWall[] = gl.segWalls.map((row) => {
+    const aspectRatio = row.lengthFt > 0 ? row.heightFt / row.lengthFt : null;
+    const aspectFactor =
+      aspectRatio !== null ? calcAspectRatioFactor(row.swCode, aspectRatio) : 0;
+    const spec = caps.byCode[row.swCode];
+    const baseWindPlf = spec?.windAsdPlf ?? 0;
+    const baseSeismicPlf = spec?.seismicAsdPlf ?? 0;
+    const designWindPlf = aspectFactor * baseWindPlf;
+    const designSeismicPlf = aspectFactor * baseSeismicPlf;
+    const windCapLb = designWindPlf * row.lengthFt;
+    const seismicCapLb = designSeismicPlf * row.lengthFt;
+    return {
+      ...row,
+      aspectRatio,
+      aspectFactor,
+      baseWindPlf,
+      designWindPlf,
+      windCapLb,
+      baseSeismicPlf,
+      designSeismicPlf,
+      seismicCapLb,
+    };
+  });
+
+  const perfWindCapacityLb = perfWalls.reduce((s, r) => s + r.windCapLb, 0);
+  const perfSeismicCapacityLb = perfWalls.reduce((s, r) => s + r.seismicCapLb, 0);
+  const segWindCapacityLb = segWalls.reduce((s, r) => s + r.windCapLb, 0);
+  const segSeismicCapacityLb = segWalls.reduce((s, r) => s + r.seismicCapLb, 0);
+
+  const windCapacityLb = perfWindCapacityLb + segWindCapacityLb;
+  const seismicCapacityLb = perfSeismicCapacityLb + segSeismicCapacityLb;
+
+  const effectiveMethod: EffectiveWallMethod =
+    perfWalls.length > 0 && segWalls.length > 0
+      ? 'MIXED'
+      : perfWalls.length > 0
+        ? 'PERF'
+        : segWalls.length > 0
+          ? 'SEG'
+          : 'NONE';
 
   const windPass = windCapacityLb > windForceLb;
   const seismicPass = seismicCapacityLb > seismicForceLb;
@@ -538,109 +578,229 @@ export function calcGridLine(
   const seismicDc =
     seismicCapacityLb > 0 ? seismicForceLb / seismicCapacityLb : seismicForceLb > 0 ? Infinity : 0;
 
-  // Hold-down / Overturning check (PERF X Y HDU / SEG. X Y HDU)
-  let wallLengthRefFt = 0;
-  let wallHeightFt = 0;
-  let sumFullHeightFt = 0;
-  let coFactor: number | null = null;
+  // Overturning shear source & ASCE 7 ASD resisting dead load factor:
+  //   Wind (Eq. 7): 0.6D + 0.6W
+  //   Seismic (Eq. 10): (0.6 - 0.14*Sds)D + 0.7*rho*Qe
+  const windGoverns =
+    gl.overturningSource === 'Wind' ||
+    (gl.overturningSource === 'Governing' && windForceLb >= seismicForceLb);
 
-  if (gl.method === 'PERF' && perfWalls.length > 0) {
-    wallLengthRefFt = perfWalls[0].perfLengthFt;
-    wallHeightFt = perfWalls[0].wallHeightFt;
-    sumFullHeightFt = perfWalls.slice(0, 4).reduce((s, r) => s + r.fullHeightLengthFt, 0);
-    coFactor = perfWalls[0].coFactor;
-  } else if (gl.method === 'SEG' && segWalls.length > 0) {
-    wallLengthRefFt = segWalls.reduce((s, r) => s + r.lengthFt, 0);
-    wallHeightFt = segWalls[0].heightFt;
-    sumFullHeightFt = wallLengthRefFt;
-    coFactor = null;
-  }
-
-  const deadLoadWLb = 15 * 5 * sumFullHeightFt;
-  const shearForceVLb =
+  const totalGridShearLb =
     gl.overturningSource === 'Wind'
       ? windForceLb
       : gl.overturningSource === 'Seismic'
         ? seismicForceLb
         : Math.max(windForceLb, seismicForceLb);
 
-  // ASCE 7-16 §2.4.1 ASD resisting dead load factor:
-  //   Wind (Eq. 7): 0.6D + 0.6W
-  //   Seismic (Eq. 10): (0.6 - 0.14*Sds)D + 0.7*rho*Qe
   const windDlFactor = 0.6;
   const seisDlFactor = Math.max(0, 0.6 - 0.14 * sds);
-  const deadLoadFactor =
-    gl.overturningSource === 'Wind'
-      ? windDlFactor
-      : gl.overturningSource === 'Seismic'
-        ? seisDlFactor
-        : windForceLb >= seismicForceLb
-          ? windDlFactor
-          : seisDlFactor;
-
-  const overturningMomentMo = wallHeightFt * shearForceVLb;
-  let resistingMomentMd: number;
-  let requiredMomentMr: number;
-  let tensionForceTLb: number;
-  let equationRef: string;
-
-  if (gl.method === 'PERF') {
-    // SDPWS §4.3.6.4.2 Eq. 4.3-8: T = V*h / (Co * sum(Li))
-    equationRef = `${sdpwsLabel} Eq. 4.3-8 (T = Vh / CoΣLi) · ${asceLabel}`;
-    const effectiveDenom = (coFactor ?? 0) * sumFullHeightFt;
-    const grossTensionLb = effectiveDenom > 0 ? overturningMomentMo / effectiveDenom : 0;
-    const resistingCreditLb = (deadLoadFactor * deadLoadWLb) / 2;
-    tensionForceTLb = Math.max(0, grossTensionLb - resistingCreditLb);
-    resistingMomentMd = resistingCreditLb * wallLengthRefFt;
-    requiredMomentMr = overturningMomentMo - resistingMomentMd;
-  } else {
-    // SDPWS §4.3.6.1.2 Eq. 4.3-7: T = (V*h - gamma_D * M_D) / b
-    equationRef = `${sdpwsLabel} Eq. 4.3-7 (T = Mr / b) · ${asceLabel}`;
-    resistingMomentMd = (deadLoadFactor * deadLoadWLb * wallLengthRefFt) / 2;
-    requiredMomentMr = overturningMomentMo - resistingMomentMd;
-    tensionForceTLb = requiredMomentMr > 0 && wallLengthRefFt > 0 ? requiredMomentMr / wallLengthRefFt : 0;
-  }
-
-  const notRequired = tensionForceTLb <= 0;
-
-  let selectedModel: string | null = null;
-  let selectedCapacityLb: number | null = null;
-  let callout = '';
-
+  const deadLoadFactor = windGoverns ? windDlFactor : seisDlFactor;
   const useDfSp = caps.sgFactor >= 1.0;
 
-  if (notRequired) {
-    callout = 'Hold-downs not required. Factored dead load resists overturning forces.';
-  } else if (gl.tieType === 'Hold Down') {
-    const match = HOLD_DOWN_OPTIONS.find(
-      (h) => tensionForceTLb < (useDfSp ? h.dfSpLb : h.spfHfLb)
-    );
-    if (match) {
-      selectedModel = match.model;
-      selectedCapacityLb = useDfSp ? match.dfSpLb : match.spfHfLb;
-      callout = match.callout;
-    } else {
-      callout = 'Simpson HDUE hold-downs do not adequately resist overturning forces.';
-    }
-  } else {
-    const match = STRAP_TIE_OPTIONS.find((st) => tensionForceTLb < st.capacityLb);
-    if (match) {
-      selectedModel = match.model;
-      selectedCapacityLb = match.capacityLb;
-      callout = match.callout;
-    } else {
-      callout = 'Strap ties do not adequately resist overturning forces.';
-    }
-  }
+  const selectTie = (tensionForceTLb: number) => {
+    const notRequired = tensionForceTLb <= 0;
+    let selectedModel: string | null = null;
+    let selectedCapacityLb: number | null = null;
+    let callout = '';
 
-  // Automated SDPWS & IBC/IRC Code Compliance Warnings
+    if (notRequired) {
+      callout = 'Hold-downs not required. Factored dead load resists overturning forces.';
+    } else if (gl.tieType === 'Hold Down') {
+      const match = HOLD_DOWN_OPTIONS.find(
+        (h) => tensionForceTLb < (useDfSp ? h.dfSpLb : h.spfHfLb)
+      );
+      if (match) {
+        selectedModel = match.model;
+        selectedCapacityLb = useDfSp ? match.dfSpLb : match.spfHfLb;
+        callout = match.callout;
+      } else {
+        callout = 'Simpson HDUE hold-downs do not adequately resist overturning forces.';
+      }
+    } else {
+      const match = STRAP_TIE_OPTIONS.find((st) => tensionForceTLb < st.capacityLb);
+      if (match) {
+        selectedModel = match.model;
+        selectedCapacityLb = match.capacityLb;
+        callout = match.callout;
+      } else {
+        callout = 'Strap ties do not adequately resist overturning forces.';
+      }
+    }
+
+    return { notRequired, selectedModel, selectedCapacityLb, callout };
+  };
+
+  // Distribute total grid line shear proportionally to each wall's capacity
+  type WallDistEntry = { cap: number; len: number };
+  const distEntries: WallDistEntry[] = [
+    ...perfWalls.map((w) => ({
+      cap: Math.max(0, windGoverns ? w.windCapLb : w.seismicCapLb),
+      len: Math.max(0, w.perfLengthFt),
+    })),
+    ...segWalls.map((w) => ({
+      cap: Math.max(0, windGoverns ? w.windCapLb : w.seismicCapLb),
+      len: Math.max(0, w.lengthFt),
+    })),
+  ];
+  const totalDistCap = distEntries.reduce((s, e) => s + e.cap, 0);
+  const totalDistLen = distEntries.reduce((s, e) => s + e.len, 0);
+  const totalWallCount = distEntries.length;
+
+  const getShare = (cap: number, len: number) => {
+    if (totalWallCount === 0) return 0;
+    if (totalWallCount === 1) return 1;
+    if (totalDistCap > 0) return Math.max(0, cap) / totalDistCap;
+    if (totalDistLen > 0) return Math.max(0, len) / totalDistLen;
+    return 1 / totalWallCount;
+  };
+
+  const wallHoldDowns: WallHoldDownResult[] = [];
+
+  perfWalls.forEach((w, i) => {
+    const share = getShare(windGoverns ? w.windCapLb : w.seismicCapLb, w.perfLengthFt);
+    const shearShareLb = totalGridShearLb * share;
+    const wallLengthRefFt = Math.max(0, w.perfLengthFt);
+    const effectiveFullHeightFt = Math.min(wallLengthRefFt, Math.max(0, w.fullHeightLengthFt));
+    const deadLoadWLb = 15 * 5 * effectiveFullHeightFt;
+    const overturningMomentMo = w.wallHeightFt * shearShareLb;
+    // SDPWS §4.3.6.4.2 Eq. 4.3-8: T = V_i * h_i / (Co_i * sum(Li)) - gamma_D * W_i / 2
+    const effectiveDenom = w.coFactor * effectiveFullHeightFt;
+    const grossTensionLb = effectiveDenom > 0 ? overturningMomentMo / effectiveDenom : 0;
+    const resistingCreditLb = (deadLoadFactor * deadLoadWLb) / 2;
+    const tensionForceTLb = Math.max(0, grossTensionLb - resistingCreditLb);
+    const resistingMomentMd = resistingCreditLb * wallLengthRefFt;
+    const requiredMomentMr = overturningMomentMo - resistingMomentMd;
+    const tie = selectTie(tensionForceTLb);
+
+    wallHoldDowns.push({
+      wallKey: `perf-${w.id}`,
+      label: `P${i + 1}`,
+      wallType: 'PERF',
+      swCode: w.swCode,
+      equationRef: `${sdpwsLabel} Eq. 4.3-8`,
+      deadLoadFactor,
+      shearShareLb,
+      wallLengthRefFt,
+      wallHeightFt: w.wallHeightFt,
+      effectiveFullHeightFt,
+      coFactor: w.coFactor,
+      deadLoadWLb,
+      overturningMomentMo,
+      resistingMomentMd,
+      requiredMomentMr,
+      tensionForceTLb,
+      ...tie,
+    });
+  });
+
+  segWalls.forEach((w, i) => {
+    const share = getShare(windGoverns ? w.windCapLb : w.seismicCapLb, w.lengthFt);
+    const shearShareLb = totalGridShearLb * share;
+    const wallLengthRefFt = Math.max(0, w.lengthFt);
+    const deadLoadWLb = 15 * 5 * wallLengthRefFt;
+    const overturningMomentMo = w.heightFt * shearShareLb;
+    // SDPWS §4.3.6.1.2 Eq. 4.3-7: T = (V_j * h_j - gamma_D * W_j * b_j / 2) / b_j
+    const resistingMomentMd = (deadLoadFactor * deadLoadWLb * wallLengthRefFt) / 2;
+    const requiredMomentMr = overturningMomentMo - resistingMomentMd;
+    const tensionForceTLb =
+      requiredMomentMr > 0 && wallLengthRefFt > 0 ? requiredMomentMr / wallLengthRefFt : 0;
+    const tie = selectTie(tensionForceTLb);
+
+    wallHoldDowns.push({
+      wallKey: `seg-${w.id}`,
+      label: `S${i + 1}`,
+      wallType: 'SEG',
+      swCode: w.swCode,
+      equationRef: `${sdpwsLabel} Eq. 4.3-7`,
+      deadLoadFactor,
+      shearShareLb,
+      wallLengthRefFt,
+      wallHeightFt: w.heightFt,
+      effectiveFullHeightFt: wallLengthRefFt,
+      coFactor: null,
+      deadLoadWLb,
+      overturningMomentMo,
+      resistingMomentMd,
+      requiredMomentMr,
+      tensionForceTLb,
+      ...tie,
+    });
+  });
+
+  const equationRef =
+    effectiveMethod === 'MIXED'
+      ? `${sdpwsLabel} Eq. 4.3-8 (PERF) & Eq. 4.3-7 (SEG) · ${asceLabel}`
+      : effectiveMethod === 'PERF'
+        ? `${sdpwsLabel} Eq. 4.3-8 (T = Vh / CoΣLi) · ${asceLabel}`
+        : effectiveMethod === 'SEG'
+          ? `${sdpwsLabel} Eq. 4.3-7 (T = Mr / b) · ${asceLabel}`
+          : `${sdpwsLabel} · ${asceLabel}`;
+
+  const governingWall =
+    wallHoldDowns.length > 0
+      ? wallHoldDowns.reduce((best, cur) =>
+          cur.tensionForceTLb > best.tensionForceTLb ? cur : best
+        )
+      : null;
+
+  const holdDown: HoldDownResult = governingWall
+    ? {
+        equationRef,
+        governingLabel: governingWall.label,
+        totalGridShearLb,
+        deadLoadFactor,
+        wallLengthRefFt: governingWall.wallLengthRefFt,
+        wallHeightFt: governingWall.wallHeightFt,
+        sumFullHeightFt: governingWall.effectiveFullHeightFt,
+        coFactor: governingWall.coFactor,
+        deadLoadWLb: governingWall.deadLoadWLb,
+        shearForceVLb: governingWall.shearShareLb,
+        overturningMomentMo: governingWall.overturningMomentMo,
+        resistingMomentMd: governingWall.resistingMomentMd,
+        requiredMomentMr: governingWall.requiredMomentMr,
+        tensionForceTLb: governingWall.tensionForceTLb,
+        notRequired: governingWall.notRequired,
+        selectedModel: governingWall.selectedModel,
+        selectedCapacityLb: governingWall.selectedCapacityLb,
+        callout: governingWall.callout,
+      }
+    : {
+        equationRef,
+        governingLabel: null,
+        totalGridShearLb,
+        deadLoadFactor,
+        wallLengthRefFt: 0,
+        wallHeightFt: 0,
+        sumFullHeightFt: 0,
+        coFactor: null,
+        deadLoadWLb: 0,
+        shearForceVLb: 0,
+        overturningMomentMo: 0,
+        resistingMomentMd: 0,
+        requiredMomentMr: 0,
+        tensionForceTLb: 0,
+        notRequired: true,
+        selectedModel: null,
+        selectedCapacityLb: null,
+        callout: 'Add at least one perforated or segmented shear wall to evaluate hold-downs.',
+      };
+
+  // Automated SDPWS & IBC/IRC Code Compliance Warnings across BOTH wall arrays
   const codeWarnings: string[] = [];
   const isHighSdc = sdc === 'D' || sdc === 'D1';
-  const allRows = gl.method === 'PERF' ? perfWalls : segWalls;
+  const allRows: Array<{ swCode: string; baseSeismicPlf: number; aspectRatio: number | null }> = [
+    ...perfWalls,
+    ...segWalls,
+  ];
   const usesGwb = allRows.some((w) => w.swCode === 'SW2' || w.swCode === 'SW3' || w.swCode === 'SW4');
   const usesUnblocked = allRows.some((w) => w.swCode === 'SW0');
   const highSeisShear = allRows.some((w) => w.baseSeismicPlf > 350);
 
+  if (effectiveMethod === 'MIXED') {
+    codeWarnings.push(
+      `${sdpwsLabel} §4.3.3.4 / §4.3.4: Combined perforated and segmented walls share this grid line. Shear is distributed proportionally to wall capacity — verify collector/drag-strut continuity and diaphragm transfer between walls.`
+    );
+  }
   if (isHighSdc && usesGwb) {
     codeWarnings.push(
       `${bldgLabel} §2306.3 / ${sdpwsLabel} §4.3.3.3: In SDC D–F, gypsum wallboard (SW2–SW4) generally cannot be combined with wood structural panels for seismic resistance — verify or exclude GWB side.`
@@ -652,10 +812,11 @@ export function calcGridLine(
     );
   }
   if (usesUnblocked) {
-    const maxUnblockedH =
-      gl.method === 'PERF'
-        ? Math.max(0, ...perfWalls.filter((w) => w.swCode === 'SW0').map((w) => w.wallHeightFt))
-        : Math.max(0, ...segWalls.filter((w) => w.swCode === 'SW0').map((w) => w.heightFt));
+    const maxUnblockedH = Math.max(
+      0,
+      ...perfWalls.filter((w) => w.swCode === 'SW0').map((w) => w.wallHeightFt),
+      ...segWalls.filter((w) => w.swCode === 'SW0').map((w) => w.heightFt)
+    );
     if (maxUnblockedH > 16) {
       codeWarnings.push(
         `${sdpwsLabel} §4.3.3.2: Unblocked shear wall (SW0) height (${maxUnblockedH} ft) exceeds the 16 ft maximum limit.`
@@ -668,23 +829,32 @@ export function calcGridLine(
       );
     }
   }
-  if (gl.method === 'PERF') {
-    if (perfWalls.some((w) => w.wallHeightFt > 20)) {
-      codeWarnings.push(`${sdpwsLabel} §4.3.5.3: Perforated shear wall height exceeds the 20 ft maximum limit.`);
+  perfWalls.forEach((w, i) => {
+    if (w.fullHeightLengthFt > w.perfLengthFt) {
+      codeWarnings.push(
+        `Perforated wall P${i + 1}: Full-height length (${w.fullHeightLengthFt} ft) exceeds total wall length (${w.perfLengthFt} ft) — capped at ${w.perfLengthFt} ft for overturning.`
+      );
     }
-    if (perfWalls.some((w) => w.aspectRatio !== null && w.aspectRatio > 3.5)) {
-      codeWarnings.push(`${sdpwsLabel} Table 4.3.4: Blocked shear wall aspect ratio h/b exceeds 3.5:1 (capacity reduced to 0).`);
+    if (w.coFactor === 0 && totalGridShearLb > 0) {
+      codeWarnings.push(
+        `Perforated wall P${i + 1}: Co = 0 or zero full-height sheathing — check opening height / full-height segment inputs.`
+      );
     }
-  } else {
-    if (segWalls.some((w) => w.aspectRatio !== null && w.aspectRatio > 3.5)) {
-      codeWarnings.push(`${sdpwsLabel} Table 4.3.4: Blocked shear wall aspect ratio h/b exceeds 3.5:1 (capacity reduced to 0).`);
-    }
+  });
+  if (perfWalls.some((w) => w.wallHeightFt > 20)) {
+    codeWarnings.push(`${sdpwsLabel} §4.3.5.3: Perforated shear wall height exceeds the 20 ft maximum limit.`);
+  }
+  if (allRows.some((w) => w.aspectRatio !== null && w.aspectRatio > 3.5)) {
+    codeWarnings.push(`${sdpwsLabel} Table 4.3.4: Blocked shear wall aspect ratio h/b exceeds 3.5:1 (capacity reduced to 0).`);
   }
 
   return {
+    effectiveMethod,
     windAreaSqFt,
     windPressurePsf,
     windForceLb,
+    perfWindCapacityLb,
+    segWindCapacityLb,
     windCapacityLb,
     windPass,
     windDc,
@@ -692,29 +862,15 @@ export function calcGridLine(
     seismicTribWidthFt,
     seismicProportion,
     seismicForceLb,
+    perfSeismicCapacityLb,
+    segSeismicCapacityLb,
     seismicCapacityLb,
     seismicPass,
     seismicDc,
     perfWalls,
     segWalls,
-    holdDown: {
-      equationRef,
-      deadLoadFactor,
-      wallLengthRefFt,
-      wallHeightFt,
-      sumFullHeightFt,
-      coFactor,
-      deadLoadWLb,
-      shearForceVLb,
-      overturningMomentMo,
-      resistingMomentMd,
-      requiredMomentMr,
-      tensionForceTLb,
-      notRequired,
-      selectedModel,
-      selectedCapacityLb,
-      callout,
-    },
+    wallHoldDowns,
+    holdDown,
     codeWarnings,
   };
 }

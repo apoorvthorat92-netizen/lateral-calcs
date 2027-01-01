@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Anchor, ArrowLeft, Copy, Plus, Trash2 } from 'lucide-react';
 import {
+  BUILDING_CODE_PRESETS,
+  SDPWS_LABELS,
   SHEAR_WALL_CODES,
   STORY_LEVEL_OPTIONS,
 } from '../lib/constants';
@@ -335,7 +337,9 @@ export function ShearWallsView({
                   >
                     <span className={`pill-dot ${ok ? 'ok' : 'fail'}`} />
                     <span>{gl.name}</span>
-                    <span style={{ opacity: 0.65, fontSize: '0.72rem' }}>{gl.method}</span>
+                    <span style={{ opacity: 0.72, fontSize: '0.72rem' }}>
+                      {res.effectiveMethod === 'NONE' ? 'EMPTY' : res.effectiveMethod}
+                    </span>
                   </button>
                 );
               })
@@ -353,50 +357,17 @@ export function ShearWallsView({
                 <h3 className="panel-title" style={{ fontSize: '1.1rem', letterSpacing: '0.01em' }}>
                   {activeGl.name}
                 </h3>
-                <div className="method-toggle">
-                  <button
-                    type="button"
-                    className={activeGl.method === 'PERF' ? 'active' : ''}
-                    onClick={() =>
-                      updateGridLine(activeGl.id, (g) => ({
-                        ...g,
-                        method: 'PERF',
-                        perfWalls:
-                          g.perfWalls.length > 0
-                            ? g.perfWalls
-                            : [
-                                {
-                                  id: createId('pw'),
-                                  swCode: 'SW2',
-                                  perfLengthFt: 20,
-                                  fullHeightLengthFt: 12,
-                                  shortestSegFt: 4,
-                                  wallHeightFt: 9,
-                                  openingHeightFt: 6,
-                                },
-                              ],
-                      }))
-                    }
-                  >
-                    Perforated
-                  </button>
-                  <button
-                    type="button"
-                    className={activeGl.method === 'SEG' ? 'active' : ''}
-                    onClick={() =>
-                      updateGridLine(activeGl.id, (g) => ({
-                        ...g,
-                        method: 'SEG',
-                        segWalls:
-                          g.segWalls.length > 0
-                            ? g.segWalls
-                            : [{ id: createId('sw'), swCode: 'SW1', lengthFt: 10, heightFt: 9 }],
-                      }))
-                    }
-                  >
-                    Segmented
-                  </button>
-                </div>
+                <span
+                  className={`wall-type-badge ${activeResult.effectiveMethod.toLowerCase()}`}
+                >
+                  {activeResult.effectiveMethod === 'MIXED'
+                    ? 'Perforated + Segmented'
+                    : activeResult.effectiveMethod === 'PERF'
+                      ? 'Perforated'
+                      : activeResult.effectiveMethod === 'SEG'
+                        ? 'Segmented'
+                        : 'No Walls'}
+                </span>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -588,19 +559,22 @@ export function ShearWallsView({
               </div>
             </div>
 
-            {/* Wall Schedule Table */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h4 className="section-title" style={{ marginBottom: 0 }}>
-                  {activeGl.method === 'PERF'
-                    ? 'Perforated Shear Walls'
-                    : 'Segmented Shear Walls'}
-                </h4>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => {
-                    if (activeGl.method === 'PERF') {
+            {/* Shear Walls (Perforated & Segmented on the same grid line) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <h4 className="section-title" style={{ marginBottom: 0 }}>
+                    Shear Walls
+                  </h4>
+                  <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', fontFamily: 'var(--font-mono)' }}>
+                    Wind Cap: {fmt(activeResult.windCapacityLb, 0)} lb · Seis Cap: {fmt(activeResult.seismicCapacityLb, 0)} lb
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
                       const next: PerfWallRow = {
                         id: createId('pw'),
                         swCode: 'SW2',
@@ -614,7 +588,14 @@ export function ShearWallsView({
                         ...g,
                         perfWalls: [...g.perfWalls, next],
                       }));
-                    } else {
+                    }}
+                  >
+                    <Plus size={14} /> Add Perforated
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
                       const next: SegWallRow = {
                         id: createId('sw'),
                         swCode: 'SW1',
@@ -625,294 +606,365 @@ export function ShearWallsView({
                         ...g,
                         segWalls: [...g.segWalls, next],
                       }));
-                    }
-                  }}
-                >
-                  <Plus size={14} /> Add Wall
-                </button>
+                    }}
+                  >
+                    <Plus size={14} /> Add Segmented
+                  </button>
+                </div>
               </div>
 
-              <div className="table-wrap">
-                {activeGl.method === 'PERF' ? (
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>SW</th>
-                        <th className="num">Lt (ft)</th>
-                        <th className="num">ΣFull (ft)</th>
-                        <th className="num">Min Seg</th>
-                        <th className="num">Wall H</th>
-                        <th className="num">Open H</th>
-                        <th className="num">h/b</th>
-                        <th className="num">% Full</th>
-                        <th className="num">Co</th>
-                        <th className="num">AR Fac</th>
-                        <th className="num">Wind (plf)</th>
-                        <th className="num">Wind (lb)</th>
-                        <th className="num">Seis (plf)</th>
-                        <th className="num">Seis (lb)</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeResult.perfWalls.map((row) => (
-                        <tr key={row.id}>
-                          <td>
-                            <select
-                              className="compact-select"
-                              value={row.swCode}
-                              onChange={(e) =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  perfWalls: g.perfWalls.map((w) =>
-                                    w.id === row.id
-                                      ? { ...w, swCode: e.target.value as ShearWallCode }
-                                      : w
-                                  ),
-                                }))
-                              }
-                            >
-                              {SHEAR_WALL_CODES.map((c) => (
-                                <option key={c} value={c}>{c}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="num">
-                            <input
-                              type="number"
-                              className="compact-input"
-                              value={row.perfLengthFt}
-                              onChange={(e) =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  perfWalls: g.perfWalls.map((w) =>
-                                    w.id === row.id
-                                      ? { ...w, perfLengthFt: Number(e.target.value) || 0 }
-                                      : w
-                                  ),
-                                }))
-                              }
-                            />
-                          </td>
-                          <td className="num">
-                            <input
-                              type="number"
-                              className="compact-input"
-                              value={row.fullHeightLengthFt}
-                              onChange={(e) =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  perfWalls: g.perfWalls.map((w) =>
-                                    w.id === row.id
-                                      ? { ...w, fullHeightLengthFt: Number(e.target.value) || 0 }
-                                      : w
-                                  ),
-                                }))
-                              }
-                            />
-                          </td>
-                          <td className="num">
-                            <input
-                              type="number"
-                              className="compact-input"
-                              value={row.shortestSegFt}
-                              onChange={(e) =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  perfWalls: g.perfWalls.map((w) =>
-                                    w.id === row.id
-                                      ? { ...w, shortestSegFt: Number(e.target.value) || 0 }
-                                      : w
-                                  ),
-                                }))
-                              }
-                            />
-                          </td>
-                          <td className="num">
-                            <input
-                              type="number"
-                              className="compact-input"
-                              value={row.wallHeightFt}
-                              onChange={(e) =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  perfWalls: g.perfWalls.map((w) =>
-                                    w.id === row.id
-                                      ? { ...w, wallHeightFt: Number(e.target.value) || 0 }
-                                      : w
-                                  ),
-                                }))
-                              }
-                            />
-                          </td>
-                          <td className="num">
-                            <input
-                              type="number"
-                              className="compact-input"
-                              value={row.openingHeightFt}
-                              onChange={(e) =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  perfWalls: g.perfWalls.map((w) =>
-                                    w.id === row.id
-                                      ? { ...w, openingHeightFt: Number(e.target.value) || 0 }
-                                      : w
-                                  ),
-                                }))
-                              }
-                            />
-                          </td>
-                          <td className="num">{fmt(row.aspectRatio, 2)}</td>
-                          <td className="num">
-                            {row.percentFullHeight !== null
-                              ? `${(row.percentFullHeight * 100).toFixed(0)}%`
-                              : '—'}
-                          </td>
-                          <td className="num">{fmt(row.coFactor, 2)}</td>
-                          <td className="num">{fmt(row.aspectFactor, 2)}</td>
-                          <td className="num">{fmt(row.designWindPlf, 1)}</td>
-                          <td className="num"><strong>{fmt(row.windCapLb, 0)}</strong></td>
-                          <td className="num">{fmt(row.designSeismicPlf, 1)}</td>
-                          <td className="num"><strong>{fmt(row.seismicCapLb, 0)}</strong></td>
-                          <td className="center">
-                            <button
-                              type="button"
-                              className="btn btn-danger-ghost"
-                              onClick={() =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  perfWalls: g.perfWalls.filter((w) => w.id !== row.id),
-                                }))
-                              }
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </td>
+              {activeResult.perfWalls.length === 0 && activeResult.segWalls.length === 0 && (
+                <div className="sheet-block" style={{ color: 'var(--ink-muted)', fontSize: '0.84rem', textAlign: 'center', padding: '18px' }}>
+                  No shear walls on {activeGl.name} yet. Click <strong>Add Perforated</strong> or <strong>Add Segmented</strong> above.
+                </div>
+              )}
+
+              {activeResult.perfWalls.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="wall-type-badge perf">Perforated</span>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                      Perforated Shear Walls ({activeResult.perfWalls.length})
+                    </span>
+                  </div>
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Wall</th>
+                          <th>SW</th>
+                          <th className="num">Lt (ft)</th>
+                          <th className="num">ΣFull (ft)</th>
+                          <th className="num">Min Seg</th>
+                          <th className="num">Wall H</th>
+                          <th className="num">Open H</th>
+                          <th className="num">h/b</th>
+                          <th className="num">% Full</th>
+                          <th className="num">Co</th>
+                          <th className="num">AR Fac</th>
+                          <th className="num">Wind (plf)</th>
+                          <th className="num">Wind (lb)</th>
+                          <th className="num">Seis (plf)</th>
+                          <th className="num">Seis (lb)</th>
+                          <th />
                         </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr>
-                        <td colSpan={11}>Total Design Shear Capacity</td>
-                        <td className="num">{fmt(activeResult.windCapacityLb, 0)} lb</td>
-                        <td />
-                        <td className="num">{fmt(activeResult.seismicCapacityLb, 0)} lb</td>
-                        <td />
-                      </tr>
-                    </tfoot>
-                  </table>
-                ) : (
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>SW</th>
-                        <th className="num">Length (ft)</th>
-                        <th className="num">Height (ft)</th>
-                        <th className="num">Aspect Ratio</th>
-                        <th className="num">AR Factor</th>
-                        <th className="num">ASD Wind (plf)</th>
-                        <th className="num">Design Wind (plf)</th>
-                        <th className="num">Wind Cap (lb)</th>
-                        <th className="num">ASD Seis (plf)</th>
-                        <th className="num">Design Seis (plf)</th>
-                        <th className="num">Seis Cap (lb)</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeResult.segWalls.map((row) => (
-                        <tr key={row.id}>
-                          <td>
-                            <select
-                              className="compact-select"
-                              value={row.swCode}
-                              onChange={(e) =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  segWalls: g.segWalls.map((w) =>
-                                    w.id === row.id
-                                      ? { ...w, swCode: e.target.value as ShearWallCode }
-                                      : w
-                                  ),
-                                }))
+                      </thead>
+                      <tbody>
+                        {activeResult.perfWalls.map((row, idx) => (
+                          <tr key={row.id}>
+                            <td>
+                              <span className="wall-type-badge perf">P{idx + 1}</span>
+                            </td>
+                            <td>
+                              <select
+                                className="compact-select"
+                                value={row.swCode}
+                                onChange={(e) =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    perfWalls: g.perfWalls.map((w) =>
+                                      w.id === row.id
+                                        ? { ...w, swCode: e.target.value as ShearWallCode }
+                                        : w
+                                    ),
+                                  }))
+                                }
+                              >
+                                {SHEAR_WALL_CODES.map((c) => (
+                                  <option key={c} value={c}>{c}</option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="num">
+                              <input
+                                type="number"
+                                className="compact-input"
+                                value={row.perfLengthFt}
+                                onChange={(e) =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    perfWalls: g.perfWalls.map((w) =>
+                                      w.id === row.id
+                                        ? { ...w, perfLengthFt: Number(e.target.value) || 0 }
+                                        : w
+                                    ),
+                                  }))
+                                }
+                              />
+                            </td>
+                            <td className="num">
+                              <input
+                                type="number"
+                                className="compact-input"
+                                value={row.fullHeightLengthFt}
+                                onChange={(e) =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    perfWalls: g.perfWalls.map((w) =>
+                                      w.id === row.id
+                                        ? { ...w, fullHeightLengthFt: Number(e.target.value) || 0 }
+                                        : w
+                                    ),
+                                  }))
+                                }
+                              />
+                            </td>
+                            <td className="num">
+                              <input
+                                type="number"
+                                className="compact-input"
+                                value={row.shortestSegFt}
+                                onChange={(e) =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    perfWalls: g.perfWalls.map((w) =>
+                                      w.id === row.id
+                                        ? { ...w, shortestSegFt: Number(e.target.value) || 0 }
+                                        : w
+                                    ),
+                                  }))
+                                }
+                              />
+                            </td>
+                            <td className="num">
+                              <input
+                                type="number"
+                                className="compact-input"
+                                value={row.wallHeightFt}
+                                onChange={(e) =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    perfWalls: g.perfWalls.map((w) =>
+                                      w.id === row.id
+                                        ? { ...w, wallHeightFt: Number(e.target.value) || 0 }
+                                        : w
+                                    ),
+                                  }))
+                                }
+                              />
+                            </td>
+                            <td className="num">
+                              <input
+                                type="number"
+                                className="compact-input"
+                                value={row.openingHeightFt}
+                                onChange={(e) =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    perfWalls: g.perfWalls.map((w) =>
+                                      w.id === row.id
+                                        ? { ...w, openingHeightFt: Number(e.target.value) || 0 }
+                                        : w
+                                    ),
+                                  }))
+                                }
+                              />
+                            </td>
+                            <td className="num">{fmt(row.aspectRatio, 2)}</td>
+                            <td
+                              className="num"
+                              style={
+                                row.percentFullHeight !== null && row.percentFullHeight > 1
+                                  ? { color: 'var(--warn)', fontWeight: 700 }
+                                  : undefined
                               }
                             >
-                              {SHEAR_WALL_CODES.map((c) => (
-                                <option key={c} value={c}>{c}</option>
-                              ))}
-                            </select>
+                              {row.percentFullHeight !== null
+                                ? `${(row.percentFullHeight * 100).toFixed(0)}%`
+                                : '—'}
+                            </td>
+                            <td className="num">{fmt(row.coFactor, 2)}</td>
+                            <td className="num">{fmt(row.aspectFactor, 2)}</td>
+                            <td className="num">{fmt(row.designWindPlf, 1)}</td>
+                            <td className="num"><strong>{fmt(row.windCapLb, 0)}</strong></td>
+                            <td className="num">{fmt(row.designSeismicPlf, 1)}</td>
+                            <td className="num"><strong>{fmt(row.seismicCapLb, 0)}</strong></td>
+                            <td className="center">
+                              <button
+                                type="button"
+                                className="btn btn-danger-ghost"
+                                onClick={() =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    perfWalls: g.perfWalls.filter((w) => w.id !== row.id),
+                                  }))
+                                }
+                                title={`Remove P${idx + 1}`}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr>
+                          <td colSpan={12}>
+                            {activeResult.effectiveMethod === 'MIXED'
+                              ? 'Perforated Subtotal'
+                              : 'Total Design Shear Capacity'}
                           </td>
-                          <td className="num">
-                            <input
-                              type="number"
-                              className="compact-input"
-                              value={row.lengthFt}
-                              onChange={(e) =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  segWalls: g.segWalls.map((w) =>
-                                    w.id === row.id
-                                      ? { ...w, lengthFt: Number(e.target.value) || 0 }
-                                      : w
-                                  ),
-                                }))
-                              }
-                            />
-                          </td>
-                          <td className="num">
-                            <input
-                              type="number"
-                              className="compact-input"
-                              value={row.heightFt}
-                              onChange={(e) =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  segWalls: g.segWalls.map((w) =>
-                                    w.id === row.id
-                                      ? { ...w, heightFt: Number(e.target.value) || 0 }
-                                      : w
-                                  ),
-                                }))
-                              }
-                            />
-                          </td>
-                          <td className="num">{fmt(row.aspectRatio, 2)}</td>
-                          <td className="num">{fmt(row.aspectFactor, 2)}</td>
-                          <td className="num">{fmt(row.baseWindPlf, 1)}</td>
-                          <td className="num">{fmt(row.designWindPlf, 1)}</td>
-                          <td className="num"><strong>{fmt(row.windCapLb, 0)}</strong></td>
-                          <td className="num">{fmt(row.baseSeismicPlf, 1)}</td>
-                          <td className="num">{fmt(row.designSeismicPlf, 1)}</td>
-                          <td className="num"><strong>{fmt(row.seismicCapLb, 0)}</strong></td>
-                          <td className="center">
-                            <button
-                              type="button"
-                              className="btn btn-danger-ghost"
-                              onClick={() =>
-                                updateGridLine(activeGl.id, (g) => ({
-                                  ...g,
-                                  segWalls: g.segWalls.filter((w) => w.id !== row.id),
-                                }))
-                              }
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </td>
+                          <td className="num">{fmt(activeResult.perfWindCapacityLb, 0)} lb</td>
+                          <td />
+                          <td className="num">{fmt(activeResult.perfSeismicCapacityLb, 0)} lb</td>
+                          <td />
                         </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr>
-                        <td colSpan={7}>Total Design Shear Capacity</td>
-                        <td className="num">{fmt(activeResult.windCapacityLb, 0)} lb</td>
-                        <td colSpan={2} />
-                        <td className="num">{fmt(activeResult.seismicCapacityLb, 0)} lb</td>
-                        <td />
-                      </tr>
-                    </tfoot>
-                  </table>
-                )}
-              </div>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {activeResult.segWalls.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="wall-type-badge seg">Segmented</span>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                      Segmented Shear Walls ({activeResult.segWalls.length})
+                    </span>
+                  </div>
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Wall</th>
+                          <th>SW</th>
+                          <th className="num">Length (ft)</th>
+                          <th className="num">Height (ft)</th>
+                          <th className="num">Aspect Ratio</th>
+                          <th className="num">AR Factor</th>
+                          <th className="num">ASD Wind (plf)</th>
+                          <th className="num">Design Wind (plf)</th>
+                          <th className="num">Wind Cap (lb)</th>
+                          <th className="num">ASD Seis (plf)</th>
+                          <th className="num">Design Seis (plf)</th>
+                          <th className="num">Seis Cap (lb)</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeResult.segWalls.map((row, idx) => (
+                          <tr key={row.id}>
+                            <td>
+                              <span className="wall-type-badge seg">S{idx + 1}</span>
+                            </td>
+                            <td>
+                              <select
+                                className="compact-select"
+                                value={row.swCode}
+                                onChange={(e) =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    segWalls: g.segWalls.map((w) =>
+                                      w.id === row.id
+                                        ? { ...w, swCode: e.target.value as ShearWallCode }
+                                        : w
+                                    ),
+                                  }))
+                                }
+                              >
+                                {SHEAR_WALL_CODES.map((c) => (
+                                  <option key={c} value={c}>{c}</option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="num">
+                              <input
+                                type="number"
+                                className="compact-input"
+                                value={row.lengthFt}
+                                onChange={(e) =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    segWalls: g.segWalls.map((w) =>
+                                      w.id === row.id
+                                        ? { ...w, lengthFt: Number(e.target.value) || 0 }
+                                        : w
+                                    ),
+                                  }))
+                                }
+                              />
+                            </td>
+                            <td className="num">
+                              <input
+                                type="number"
+                                className="compact-input"
+                                value={row.heightFt}
+                                onChange={(e) =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    segWalls: g.segWalls.map((w) =>
+                                      w.id === row.id
+                                        ? { ...w, heightFt: Number(e.target.value) || 0 }
+                                        : w
+                                    ),
+                                  }))
+                                }
+                              />
+                            </td>
+                            <td className="num">{fmt(row.aspectRatio, 2)}</td>
+                            <td className="num">{fmt(row.aspectFactor, 2)}</td>
+                            <td className="num">{fmt(row.baseWindPlf, 1)}</td>
+                            <td className="num">{fmt(row.designWindPlf, 1)}</td>
+                            <td className="num"><strong>{fmt(row.windCapLb, 0)}</strong></td>
+                            <td className="num">{fmt(row.baseSeismicPlf, 1)}</td>
+                            <td className="num">{fmt(row.designSeismicPlf, 1)}</td>
+                            <td className="num"><strong>{fmt(row.seismicCapLb, 0)}</strong></td>
+                            <td className="center">
+                              <button
+                                type="button"
+                                className="btn btn-danger-ghost"
+                                onClick={() =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    segWalls: g.segWalls.filter((w) => w.id !== row.id),
+                                  }))
+                                }
+                                title={`Remove S${idx + 1}`}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr>
+                          <td colSpan={8}>
+                            {activeResult.effectiveMethod === 'MIXED'
+                              ? 'Segmented Subtotal'
+                              : 'Total Design Shear Capacity'}
+                          </td>
+                          <td className="num">{fmt(activeResult.segWindCapacityLb, 0)} lb</td>
+                          <td colSpan={2} />
+                          <td className="num">{fmt(activeResult.segSeismicCapacityLb, 0)} lb</td>
+                          <td />
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {activeResult.effectiveMethod === 'MIXED' && (
+                <div className="mixed-totals-bar">
+                  <strong>Combined Grid Line Capacity (Perforated + Segmented)</strong>
+                  <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', fontFamily: 'var(--font-mono)', fontSize: '0.84rem' }}>
+                    <span>
+                      Wind: <strong>{fmt(activeResult.windCapacityLb, 0)} lb</strong>{' '}
+                      <span style={{ color: 'var(--ink-muted)' }}>
+                        ({fmt(activeResult.perfWindCapacityLb, 0)} + {fmt(activeResult.segWindCapacityLb, 0)})
+                      </span>
+                    </span>
+                    <span>
+                      Seismic: <strong>{fmt(activeResult.seismicCapacityLb, 0)} lb</strong>{' '}
+                      <span style={{ color: 'var(--ink-muted)' }}>
+                        ({fmt(activeResult.perfSeismicCapacityLb, 0)} + {fmt(activeResult.segSeismicCapacityLb, 0)})
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="divider" />
@@ -922,6 +974,11 @@ export function ShearWallsView({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <h4 className="section-title" style={{ marginBottom: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Anchor size={16} /> Hold-Down / Strap Tie Check
+                  {activeResult.wallHoldDowns.length > 1 && activeResult.holdDown.governingLabel && (
+                    <span className="wall-type-badge mixed" style={{ marginLeft: 4 }}>
+                      Governing: {activeResult.holdDown.governingLabel}
+                    </span>
+                  )}
                 </h4>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                   <select
@@ -935,7 +992,7 @@ export function ShearWallsView({
                     }
                     aria-label="Overturning shear source"
                   >
-                    <option value="Wind">Shear V: Wind (Excel default)</option>
+                    <option value="Wind">Shear V: Wind</option>
                     <option value="Seismic">Shear V: Seismic</option>
                     <option value="Governing">Shear V: Governing max(W, E)</option>
                   </select>
@@ -956,8 +1013,18 @@ export function ShearWallsView({
 
               <div className="kpi-strip">
                 <div className="kpi-card">
-                  <div className="kpi-label">Overturning Moment</div>
+                  <div className="kpi-label">
+                    Overturning Moment
+                    {activeResult.wallHoldDowns.length > 1 && activeResult.holdDown.governingLabel
+                      ? ` (${activeResult.holdDown.governingLabel})`
+                      : ''}
+                  </div>
                   <div className="kpi-value">{fmt(activeResult.holdDown.overturningMomentMo, 0)} lb-ft</div>
+                  {activeResult.wallHoldDowns.length > 1 && (
+                    <div className="kpi-sub">
+                      Share V: {fmt(activeResult.holdDown.shearForceVLb, 0)} / {fmt(activeResult.holdDown.totalGridShearLb, 0)} lb
+                    </div>
+                  )}
                 </div>
                 <div className="kpi-card">
                   <div className="kpi-label">Resisting Moment</div>
@@ -968,7 +1035,9 @@ export function ShearWallsView({
                   <div className="kpi-value">{fmt(activeResult.holdDown.requiredMomentMr, 0)} lb-ft</div>
                 </div>
                 <div className={`kpi-card ${activeResult.holdDown.notRequired || activeResult.holdDown.selectedModel ? 'ok' : 'fail'}`}>
-                  <div className="kpi-label">Tension Force</div>
+                  <div className="kpi-label">
+                    {activeResult.wallHoldDowns.length > 1 ? 'Governing Tension' : 'Tension Force'}
+                  </div>
                   <div className="kpi-value">{fmt(activeResult.holdDown.tensionForceTLb, 0)} lb</div>
                   <div className="kpi-sub">
                     {activeResult.holdDown.selectedModel
@@ -990,6 +1059,60 @@ export function ShearWallsView({
                 {activeResult.holdDown.callout}
               </div>
 
+              {activeResult.wallHoldDowns.length > 1 && (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Wall</th>
+                        <th>Type</th>
+                        <th>SW</th>
+                        <th className="num">Shear Share (lb)</th>
+                        <th className="num">Dead Load (lb)</th>
+                        <th className="num">Tension (lb)</th>
+                        <th>Selected Tie</th>
+                        <th className="num">Capacity (lb)</th>
+                        <th className="center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeResult.wallHoldDowns.map((wh) => {
+                        const isGov = wh.label === activeResult.holdDown.governingLabel && !wh.notRequired;
+                        const ok = wh.notRequired || wh.selectedModel !== null;
+                        return (
+                          <tr key={wh.wallKey}>
+                            <td>
+                              <span className={`wall-type-badge ${wh.wallType.toLowerCase()}`}>
+                                {wh.label}
+                              </span>
+                            </td>
+                            <td>{wh.wallType === 'PERF' ? 'Perforated' : 'Segmented'}</td>
+                            <td>{wh.swCode}</td>
+                            <td className="num">{fmt(wh.shearShareLb, 0)}</td>
+                            <td className="num">{fmt(wh.deadLoadWLb, 0)}</td>
+                            <td className="num">
+                              <strong>{fmt(wh.tensionForceTLb, 0)}</strong>
+                              {isGov ? ' *' : ''}
+                            </td>
+                            <td style={{ fontWeight: 600, color: ok ? (wh.notRequired ? 'var(--ink-muted)' : '#c2410c') : 'var(--danger)' }}>
+                              {wh.selectedModel ?? (wh.notRequired ? 'None required' : 'Exceeds catalog')}
+                            </td>
+                            <td className="num">
+                              {wh.selectedCapacityLb !== null ? fmt(wh.selectedCapacityLb, 0) : '—'}
+                            </td>
+                            <td className="center">
+                              <span className={`status-badge ${ok ? 'ok' : 'fail'}`}>
+                                {wh.notRequired ? 'DL OK' : ok ? 'PASS' : 'FAIL'}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
               {activeResult.codeWarnings.length > 0 && (
                 <div
                   className="kpi-card warn"
@@ -997,7 +1120,7 @@ export function ShearWallsView({
                   role="alert"
                 >
                   <div className="kpi-label" style={{ color: 'var(--warn)' }}>
-                    SDPWS 2021 / IBC §2306.3 Code Checks &amp; Detailing Notes
+                    {SDPWS_LABELS[state.project.sdpwsEdition].label} / {BUILDING_CODE_PRESETS[state.project.buildingCode].shortLabel} §2306.3 Code Checks &amp; Detailing Notes
                   </div>
                   <ul
                     style={{

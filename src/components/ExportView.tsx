@@ -142,7 +142,7 @@ export function ExportView({ state, windResult, seismicResult, caps }: ExportVie
                 return (
                   <tr key={gl.id}>
                     <td><strong>{gl.name}</strong></td>
-                    <td>{gl.method}</td>
+                    <td>{r.effectiveMethod === 'NONE' ? '—' : r.effectiveMethod}</td>
                     <td>{gl.story}</td>
                     <td className="num">{fmt(r.windForceLb)}</td>
                     <td className="num">{fmt(r.windCapacityLb)}</td>
@@ -160,7 +160,11 @@ export function ExportView({ state, windResult, seismicResult, caps }: ExportVie
                     </td>
                     <td className="num">{fmt(r.holdDown.tensionForceTLb)}</td>
                     <td style={{ fontSize: '0.76rem' }}>
-                      {r.holdDown.selectedModel ?? (r.holdDown.notRequired ? 'None req’d' : 'Exceeds')}
+                      {r.holdDown.selectedModel
+                        ? `${r.holdDown.selectedModel}${r.wallHoldDowns.length > 1 && r.holdDown.governingLabel ? ` (${r.holdDown.governingLabel})` : ''}`
+                        : r.holdDown.notRequired
+                          ? 'None req’d'
+                          : 'Exceeds'}
                     </td>
                   </tr>
                 );

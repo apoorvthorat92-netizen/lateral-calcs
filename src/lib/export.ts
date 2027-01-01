@@ -169,10 +169,19 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
       state.project.asceEdition,
       state.project.buildingCode
     );
+    const methodTitle =
+      res.effectiveMethod === 'MIXED'
+        ? 'Combined (Perforated + Segmented) Shear Walls'
+        : res.effectiveMethod === 'PERF'
+          ? 'Perforated Shear Wall'
+          : res.effectiveMethod === 'SEG'
+            ? 'Segmented Shear Wall'
+            : 'No Shear Walls';
+
     drawHeader(
       doc,
       state,
-      `Grid Line: ${gl.name}  |  ${gl.method === 'PERF' ? 'Perforated Shear Wall' : 'Segmented Shear Wall'} (${gl.story})`,
+      `Grid Line: ${gl.name}  |  ${methodTitle} (${gl.story})`,
       idx + 2,
       totalPages
     );
@@ -191,25 +200,21 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
         ['D/C Ratio & Status', `${fmt(res.windDc, 2)} — ${res.windPass ? 'PASS' : 'FAIL'}`, `${fmt(res.seismicDc, 2)} — ${res.seismicPass ? 'PASS' : 'FAIL'}`],
       ],
     });
-    gy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+    gy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.text(
-      gl.method === 'PERF' ? 'PERFORATED SHEAR WALL SCHEDULE' : 'SEGMENTED SHEAR WALL SCHEDULE',
-      14,
-      gy
-    );
-    gy += 3;
-
-    if (gl.method === 'PERF') {
+    if (res.perfWalls.length > 0) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.text('PERFORATED SHEAR WALL SCHEDULE', 14, gy);
+      gy += 2.5;
       autoTable(doc, {
         startY: gy,
         theme: 'grid',
         headStyles: { fillColor: [15, 23, 42] },
-        styles: { fontSize: 7.5, cellPadding: 2 },
-        head: [['SW', 'Lt', 'ΣFull', 'Min Seg', 'H', 'Open H', 'h/b', 'Co', 'AR Fac', 'Wind (lb)', 'Seis (lb)']],
-        body: res.perfWalls.map((w) => [
+        styles: { fontSize: 7.3, cellPadding: 1.8 },
+        head: [['Wall', 'SW', 'Lt', 'ΣFull', 'Min Seg', 'H', 'Open H', 'h/b', 'Co', 'AR Fac', 'Wind (lb)', 'Seis (lb)']],
+        body: res.perfWalls.map((w, i) => [
+          `P${i + 1}`,
           w.swCode,
           fmt(w.perfLengthFt, 1),
           fmt(w.fullHeightLengthFt, 1),
@@ -222,15 +227,27 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
           fmt(w.windCapLb, 0),
           fmt(w.seismicCapLb, 0),
         ]),
+        foot:
+          res.effectiveMethod === 'MIXED'
+            ? [['', 'Perf Subtotal', '', '', '', '', '', '', '', '', fmt(res.perfWindCapacityLb, 0), fmt(res.perfSeismicCapacityLb, 0)]]
+            : undefined,
       });
-    } else {
+      gy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
+    }
+
+    if (res.segWalls.length > 0) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.text('SEGMENTED SHEAR WALL SCHEDULE', 14, gy);
+      gy += 2.5;
       autoTable(doc, {
         startY: gy,
         theme: 'grid',
         headStyles: { fillColor: [15, 23, 42] },
-        styles: { fontSize: 8, cellPadding: 2.2 },
-        head: [['SW', 'Length (ft)', 'Height (ft)', 'h/b', 'AR Fac', 'Wind (plf)', 'Wind (lb)', 'Seis (plf)', 'Seis (lb)']],
-        body: res.segWalls.map((w) => [
+        styles: { fontSize: 7.6, cellPadding: 1.9 },
+        head: [['Wall', 'SW', 'Length (ft)', 'Height (ft)', 'h/b', 'AR Fac', 'Wind (plf)', 'Wind (lb)', 'Seis (plf)', 'Seis (lb)']],
+        body: res.segWalls.map((w, i) => [
+          `S${i + 1}`,
           w.swCode,
           fmt(w.lengthFt, 1),
           fmt(w.heightFt, 1),
@@ -241,40 +258,94 @@ export function downloadFullLateralPdf(state: LateralProjectState): void {
           fmt(w.designSeismicPlf, 1),
           fmt(w.seismicCapLb, 0),
         ]),
+        foot:
+          res.effectiveMethod === 'MIXED'
+            ? [['', 'Seg Subtotal', '', '', '', '', '', fmt(res.segWindCapacityLb, 0), '', fmt(res.segSeismicCapacityLb, 0)]]
+            : undefined,
       });
+      gy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
     }
 
-    gy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 9;
+    if (res.perfWalls.length === 0 && res.segWalls.length === 0) {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(8.5);
+      doc.text('No perforated or segmented shear walls assigned to this grid line.', 14, gy);
+      gy += 7;
+    }
+
+    const govLabel = res.holdDown.governingLabel ? ` — Gov. ${res.holdDown.governingLabel}` : '';
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
+    doc.setFontSize(9.5);
     doc.text(
-      `OVERTURNING & ${gl.tieType.toUpperCase()} CHECK (${res.holdDown.equationRef} | ${res.holdDown.deadLoadFactor.toFixed(2)}D)`,
+      `OVERTURNING & ${gl.tieType.toUpperCase()} CHECK${govLabel} (${res.holdDown.deadLoadFactor.toFixed(2)}D)`,
       14,
       gy
     );
-    gy += 3;
+    gy += 2.5;
     autoTable(doc, {
       startY: gy,
       theme: 'grid',
       headStyles: { fillColor: [15, 23, 42] },
-      styles: { fontSize: 8.5, cellPadding: 2.3 },
+      styles: { fontSize: 8.2, cellPadding: 2.1 },
       body: [
-        ['Shear Force, V', `${fmt(res.holdDown.shearForceVLb, 0)} lb`, 'Wall Height, h', `${fmt(res.holdDown.wallHeightFt, 1)} ft`],
-        ['Unfactored DL, W', `${fmt(res.holdDown.deadLoadWLb, 0)} lb`, 'Ref Length, L', `${fmt(res.holdDown.wallLengthRefFt, 1)} ft`],
+        [
+          res.wallHoldDowns.length > 1 ? 'Gov. Wall Share V (of Grid V)' : 'Shear Force, V',
+          res.wallHoldDowns.length > 1
+            ? `${fmt(res.holdDown.shearForceVLb, 0)} lb (of ${fmt(res.holdDown.totalGridShearLb, 0)} lb)`
+            : `${fmt(res.holdDown.shearForceVLb, 0)} lb`,
+          'Wall Height, h',
+          `${fmt(res.holdDown.wallHeightFt, 1)} ft`,
+        ],
+        ['Unfactored DL, W', `${fmt(res.holdDown.deadLoadWLb, 0)} lb`, 'Ref Length, L / ΣFull', `${fmt(res.holdDown.wallLengthRefFt, 1)} / ${fmt(res.holdDown.sumFullHeightFt, 1)} ft`],
         ['Overturning Mo = h·V', `${fmt(res.holdDown.overturningMomentMo, 0)} lb-ft`, `Resisting Md (${res.holdDown.deadLoadFactor.toFixed(2)}D)`, `${fmt(res.holdDown.resistingMomentMd, 0)} lb-ft`],
-        ['Required Mr = Mo − Md', `${fmt(res.holdDown.requiredMomentMr, 0)} lb-ft`, 'Tension T', `${fmt(res.holdDown.tensionForceTLb, 0)} lb`],
+        ['Required Mr = Mo − Md', `${fmt(res.holdDown.requiredMomentMr, 0)} lb-ft`, 'Governing Tension T', `${fmt(res.holdDown.tensionForceTLb, 0)} lb`],
+        ['Equation Basis', { content: res.holdDown.equationRef, colSpan: 3 }],
         ['Recommendation', { content: res.holdDown.callout, colSpan: 3 }],
       ],
     });
+    gy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+
+    if (res.wallHoldDowns.length > 1) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.text('PER-WALL OVERTURNING & HOLD-DOWN / STRAP SCHEDULE', 14, gy);
+      gy += 2.5;
+      autoTable(doc, {
+        startY: gy,
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42] },
+        styles: { fontSize: 7.4, cellPadding: 1.8 },
+        head: [['Wall', 'Type', 'SW', 'V Share (lb)', 'h (ft)', 'ΣFull/L', 'Co', 'DL W (lb)', 'Tension T (lb)', 'Tie Model', 'Cap (lb)']],
+        body: res.wallHoldDowns.map((wh) => [
+          wh.label,
+          wh.wallType,
+          wh.swCode,
+          fmt(wh.shearShareLb, 0),
+          fmt(wh.wallHeightFt, 1),
+          fmt(wh.effectiveFullHeightFt, 1),
+          wh.coFactor !== null ? fmt(wh.coFactor, 2) : '—',
+          fmt(wh.deadLoadWLb, 0),
+          fmt(wh.tensionForceTLb, 0),
+          wh.selectedModel ?? (wh.notRequired ? 'None req’d' : 'Exceeds'),
+          wh.selectedCapacityLb !== null ? fmt(wh.selectedCapacityLb, 0) : '—',
+        ]),
+      });
+      gy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+    }
+
     if (res.codeWarnings.length > 0) {
-      const wy = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+      const pageH = doc.internal.pageSize.getHeight();
+      if (gy > pageH - 28) {
+        doc.addPage();
+        gy = 20;
+      }
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
       doc.setTextColor(146, 64, 14);
-      doc.text('SDPWS 2021 / IBC §2306.3 CODE CHECKS & DETAILING NOTES', 14, wy);
+      doc.text(`${state.project.sdpwsEdition.replace('_', ' ')} / ${state.project.buildingCode.replace('_', ' ')} §2306.3 CODE CHECKS & DETAILING NOTES`, 14, gy);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
-      let cy = wy + 4;
+      let cy = gy + 4;
       res.codeWarnings.forEach((w) => {
         const lines = doc.splitTextToSize(`• ${w}`, 185);
         doc.text(lines, 14, cy);
@@ -293,7 +364,7 @@ export function downloadSummaryCsv(state: LateralProjectState): void {
   const seisRes = calcSeismicLoads(state.seismic, state.project.asceEdition);
   const caps = calcShearCapacities(state.shearConfig);
   const rows: string[][] = [
-    ['Grid Line', 'Method', 'Story', 'Fwind (lb)', 'Wind Cap (lb)', 'Wind Check', 'Fseismic (lb)', 'Seismic Cap (lb)', 'Seismic Check', 'Tension T (lb)', 'Hold-Down / Strap'],
+    ['Grid Line', 'Method', 'Story', 'Fwind (lb)', 'Wind Cap (lb)', 'Wind Check', 'Fseismic (lb)', 'Seismic Cap (lb)', 'Seismic Check', 'Gov. Tension T (lb)', 'Gov. Wall', 'Hold-Down / Strap'],
   ];
   for (const gl of state.gridLines) {
     const r = calcGridLine(
@@ -309,7 +380,7 @@ export function downloadSummaryCsv(state: LateralProjectState): void {
     );
     rows.push([
       gl.name,
-      gl.method,
+      r.effectiveMethod,
       gl.story,
       String(Math.round(r.windForceLb)),
       String(Math.round(r.windCapacityLb)),
@@ -318,6 +389,7 @@ export function downloadSummaryCsv(state: LateralProjectState): void {
       String(Math.round(r.seismicCapacityLb)),
       r.seismicPass ? 'PASS' : 'FAIL',
       String(Math.round(r.holdDown.tensionForceTLb)),
+      r.holdDown.governingLabel ?? '—',
       r.holdDown.callout,
     ]);
   }

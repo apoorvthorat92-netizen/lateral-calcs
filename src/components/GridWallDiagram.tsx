@@ -1,4 +1,4 @@
-import type { GridLineResult } from '../lib/calculations';
+import type { GridLineResult, WallHoldDownResult } from '../lib/calculations';
 import type { GridLineItem } from '../lib/types';
 
 interface GridWallDiagramProps {
@@ -6,286 +6,569 @@ interface GridWallDiagramProps {
   result: GridLineResult;
 }
 
+interface DrawableWall {
+  key: string;
+  label: string;
+  wallType: 'PERF' | 'SEG';
+  swCode: string;
+  totalLenFt: number;
+  fullLenFt: number;
+  wallHFt: number;
+  openHFt: number;
+  openLenFt: number;
+  pxW: number;
+  pxH: number;
+  x: number;
+  holdDown: WallHoldDownResult | undefined;
+}
+
 export function GridWallDiagram({ gridLine, result }: GridWallDiagramProps) {
-  const W = 720;
-  const H = 210;
-  const padL = 62;
-  const padR = 62;
-  const padTop = 44;
-  const padBot = 52;
-  const drawW = W - padL - padR;
-  const drawH = H - padTop - padBot;
+  const hdByKey = new Map<string, WallHoldDownResult>();
+  for (const wh of result.wallHoldDowns) {
+    hdByKey.set(wh.wallKey, wh);
+  }
 
-  const tieLabel = result.holdDown.notRequired
-    ? 'None'
-    : result.holdDown.selectedModel ?? (gridLine.tieType === 'Hold Down' ? 'HDUE?' : 'MST?');
-  const tieColor = result.holdDown.notRequired
-    ? '#64748b'
-    : result.holdDown.selectedModel
-      ? '#ea580c'
-      : '#b42318';
+  const rawWalls = [
+    ...result.perfWalls.map((pw, idx) => {
+      const totalLenFt = Math.max(pw.perfLengthFt || 0, 1);
+      const wallHFt = Math.max(pw.wallHeightFt || 9, 4);
+      const fullLenFt = Math.min(totalLenFt, Math.max(0, pw.fullHeightLengthFt || 0));
+      const openHFt = Math.min(wallHFt - 0.5, Math.max(0, pw.openingHeightFt || 0));
+      const openLenFt = Math.max(0, totalLenFt - fullLenFt);
+      const key = `perf-${pw.id}`;
+      return {
+        key,
+        label: `P${idx + 1}`,
+        wallType: 'PERF' as const,
+        swCode: pw.swCode,
+        totalLenFt,
+        fullLenFt,
+        wallHFt,
+        openHFt,
+        openLenFt,
+        holdDown: hdByKey.get(key),
+      };
+    }),
+    ...result.segWalls.map((sw, idx) => {
+      const totalLenFt = Math.max(sw.lengthFt || 0, 1);
+      const wallHFt = Math.max(sw.heightFt || 9, 4);
+      const key = `seg-${sw.id}`;
+      return {
+        key,
+        label: `S${idx + 1}`,
+        wallType: 'SEG' as const,
+        swCode: sw.swCode,
+        totalLenFt,
+        fullLenFt: totalLenFt,
+        wallHFt,
+        openHFt: 0,
+        openLenFt: 0,
+        holdDown: hdByKey.get(key),
+      };
+    }),
+  ];
 
-  const forceVal = Math.round(
-    gridLine.overturningSource === 'Seismic'
-      ? result.seismicForceLb
-      : gridLine.overturningSource === 'Wind'
-        ? result.windForceLb
-        : Math.max(result.windForceLb, result.seismicForceLb)
-  );
+  const totalForceVal = Math.round(result.holdDown.totalGridShearLb);
+  const perfCount = result.perfWalls.length;
+  const segCount = result.segWalls.length;
+  const totalLenAll =
+    result.perfWalls.reduce((s, w) => s + Math.max(0, w.perfLengthFt), 0) +
+    result.segWalls.reduce((s, w) => s + Math.max(0, w.lengthFt), 0);
+  const totalFullAll =
+    result.perfWalls.reduce(
+      (s, w) => s + Math.min(Math.max(0, w.perfLengthFt), Math.max(0, w.fullHeightLengthFt)),
+      0
+    ) + result.segWalls.reduce((s, w) => s + Math.max(0, w.lengthFt), 0);
 
-  // Render Perforated Elevation Mimic
-  if (gridLine.method === 'PERF') {
-    const pw = result.perfWalls[0];
-    const totalLen = Math.max(pw?.perfLengthFt || 20, 4);
-    const wallH = Math.max(pw?.wallHeightFt || 9, 4);
-    const fullLen = Math.min(totalLen, Math.max(0, pw?.fullHeightLengthFt || 0));
-    const openH = Math.min(wallH - 0.5, Math.max(0, pw?.openingHeightFt || 0));
-    const openLen = Math.max(0, totalLen - fullLen);
+  const elevationType =
+    result.effectiveMethod === 'MIXED'
+      ? 'Combined (Perforated + Segmented)'
+      : result.effectiveMethod === 'PERF'
+        ? 'Perforated Elevation'
+        : result.effectiveMethod === 'SEG'
+          ? 'Segmented Elevation'
+          : 'Elevation Schematic';
 
-    const scaleX = drawW / totalLen;
-    const scaleY = drawH / wallH;
-    const scale = Math.min(scaleX, scaleY * 1.6);
-    const wallPxW = Math.min(drawW, Math.max(180, totalLen * scale));
-    const wallPxH = Math.min(drawH, Math.max(68, wallH * (drawH / Math.max(wallH, 10))));
-    const startX = (W - wallPxW) / 2;
-    const baseY = padTop + drawH;
-    const topY = baseY - wallPxH;
+  const padL = 88;
+  const padR = 64;
+  const padTop = 50;
+  const padBot = 60;
+  const drawH = 118;
+  const H = padTop + drawH + padBot;
+  const baseY = padTop + drawH;
 
-    // Split full-height sheathing evenly onto left and right end piers around a centered opening
-    const leftLen = openLen > 0 ? fullLen / 2 : fullLen;
-    const leftW = (leftLen / totalLen) * wallPxW;
-    const openW = (openLen / totalLen) * wallPxW;
-    const openPxH = (openH / wallH) * wallPxH;
-    const rightX = startX + leftW + openW;
-    const rightW = Math.max(0, startX + wallPxW - rightX);
+  const baseW = 740;
+  const gapPx = rawWalls.length > 1 ? 36 : 0;
 
+  // Empty state
+  if (rawWalls.length === 0) {
     return (
       <div className="diagram-card" aria-label={`Grid elevation schematic for ${gridLine.name}`}>
         <div className="diagram-head">
           <span className="diagram-title">{gridLine.name}</span>
-          <span className="diagram-meta">
-            {gridLine.story} · Perforated Elevation Schematic
-          </span>
+          <span className="diagram-meta">{gridLine.story} · {elevationType}</span>
         </div>
-        <svg viewBox={`0 0 ${W} ${H}`} className="grid-svg" role="img">
-          <defs>
-            <pattern id="wsp-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <line x1="0" y1="0" x2="0" y2="8" stroke="#0284c7" strokeWidth="1.2" strokeOpacity="0.32" />
-            </pattern>
-            <marker id="arrow-head" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-              <polygon points="0 0, 8 3, 0 6" fill="#0f172a" />
-            </marker>
-          </defs>
-
-          {/* Lateral Load Arrow */}
-          <line
-            x1={startX - 38}
-            y1={topY + 4}
-            x2={startX - 6}
-            y2={topY + 4}
-            stroke="#0f172a"
-            strokeWidth="2.2"
-            markerEnd="url(#arrow-head)"
-          />
-          <text x={startX - 42} y={topY - 3} fontSize="10.5" fontWeight="700" fill="#0f172a" textAnchor="end">
-            V = {forceVal.toLocaleString()} lb
-          </text>
-
-          {/* Foundation Line */}
-          <line
-            x1={startX - 18}
-            y1={baseY}
-            x2={startX + wallPxW + 18}
-            y2={baseY}
-            stroke="#334155"
-            strokeWidth="3"
-          />
-
-          {/* Wall Outer Frame (header / sill sheathing zone) */}
-          <rect
-            x={startX}
-            y={topY}
-            width={wallPxW}
-            height={wallPxH}
-            fill="#f8fafc"
-            stroke="#0f172a"
-            strokeWidth="2"
-          />
-
-          {/* Full-height Sheathed Left Pier */}
-          {leftW > 0 && (
-            <>
-              <rect x={startX} y={topY} width={leftW} height={wallPxH} fill="url(#wsp-hatch)" stroke="#0284c7" strokeWidth="1.2" />
-              <text x={startX + leftW / 2} y={topY + wallPxH / 2 + 4} fontSize="10" fontWeight="700" fill="#0c4a6e" textAnchor="middle">
-                {pw?.swCode ?? 'SW'}
-              </text>
-            </>
-          )}
-
-          {/* Opening Cutout */}
-          {openW > 1 && openPxH > 1 && (
-            <>
-              <rect
-                x={startX + leftW}
-                y={baseY - openPxH}
-                width={openW}
-                height={openPxH}
-                fill="#ffffff"
-                stroke="#64748b"
-                strokeWidth="1.4"
-                strokeDasharray="4 3"
-              />
-              <line
-                x1={startX + leftW}
-                y1={baseY - openPxH}
-                x2={startX + leftW + openW}
-                y2={baseY}
-                stroke="#cbd5e1"
-                strokeWidth="1"
-              />
-              <line
-                x1={startX + leftW + openW}
-                y1={baseY - openPxH}
-                x2={startX + leftW}
-                y2={baseY}
-                stroke="#cbd5e1"
-                strokeWidth="1"
-              />
-              <text
-                x={startX + leftW + openW / 2}
-                y={baseY - openPxH / 2 + 4}
-                fontSize="10"
-                fontWeight="600"
-                fill="#475569"
-                textAnchor="middle"
-              >
-                Opening {openLen.toFixed(1)}′ × {openH.toFixed(1)}′
-              </text>
-            </>
-          )}
-
-          {/* Full-height Sheathed Right Pier */}
-          {rightW > 0 && (
-            <>
-              <rect x={rightX} y={topY} width={rightW} height={wallPxH} fill="url(#wsp-hatch)" stroke="#0284c7" strokeWidth="1.2" />
-              <text x={rightX + rightW / 2} y={topY + wallPxH / 2 + 4} fontSize="10" fontWeight="700" fill="#0c4a6e" textAnchor="middle">
-                {pw?.swCode ?? 'SW'}
-              </text>
-            </>
-          )}
-
-          {/* End Post HDUE / Strap Tie Icons */}
-          <rect x={startX + 2} y={baseY - 16} width="7" height="16" fill={tieColor} rx="1" />
-          <rect x={startX + wallPxW - 9} y={baseY - 16} width="7" height="16" fill={tieColor} rx="1" />
-          <text x={startX + 5} y={baseY + 15} fontSize="9.5" fontWeight="700" fill={tieColor} textAnchor="middle">
-            {tieLabel}
-          </text>
-          <text x={startX + wallPxW - 5} y={baseY + 15} fontSize="9.5" fontWeight="700" fill={tieColor} textAnchor="middle">
-            {tieLabel}
-          </text>
-
-          {/* Total Length Dimension */}
-          <line x1={startX} y1={baseY + 30} x2={startX + wallPxW} y2={baseY + 30} stroke="#475569" strokeWidth="1.2" />
-          <line x1={startX} y1={baseY + 25} x2={startX} y2={baseY + 35} stroke="#475569" strokeWidth="1.2" />
-          <line x1={startX + wallPxW} y1={baseY + 25} x2={startX + wallPxW} y2={baseY + 35} stroke="#475569" strokeWidth="1.2" />
-          <text x={startX + wallPxW / 2} y={baseY + 43} fontSize="10.5" fontWeight="600" fill="#334155" textAnchor="middle">
-            Total Length: {totalLen.toFixed(1)} ft (Full-height: {fullLen.toFixed(1)} ft)
-          </text>
-
-          {/* Height Dimension */}
-          <line x1={startX + wallPxW + 24} y1={topY} x2={startX + wallPxW + 24} y2={baseY} stroke="#475569" strokeWidth="1.2" />
-          <line x1={startX + wallPxW + 19} y1={topY} x2={startX + wallPxW + 29} y2={topY} stroke="#475569" strokeWidth="1.2" />
-          <line x1={startX + wallPxW + 19} y1={baseY} x2={startX + wallPxW + 29} y2={baseY} stroke="#475569" strokeWidth="1.2" />
-          <text x={startX + wallPxW + 32} y={topY + wallPxH / 2 + 4} fontSize="10.5" fontWeight="600" fill="#334155">
-            {wallH.toFixed(1)}′
+        <svg viewBox={`0 0 ${baseW} ${H}`} className="grid-svg" role="img">
+          <line x1={padL - 10} y1={baseY} x2={baseW - padR + 10} y2={baseY} stroke="#334155" strokeWidth="3" />
+          <text x={baseW / 2} y={baseY - 46} fontSize="12" fill="#64748b" textAnchor="middle">
+            Add a perforated or segmented shear wall below to see the elevation schematic
           </text>
         </svg>
       </div>
     );
   }
 
-  // Render Segmented Shear Wall Elevation Mimic
-  const segs = result.segWalls;
-  const gapPx = 22;
-  const totalSegLen = Math.max(segs.reduce((s, w) => s + Math.max(w.lengthFt, 1), 0), 4);
-  const maxSegH = Math.max(...segs.map((w) => w.heightFt || 9), 8);
-  const usableW = Math.max(200, drawW - Math.max(0, segs.length - 1) * gapPx);
-  const baseY = padTop + drawH;
+  const maxWallH = Math.max(...rawWalls.map((w) => w.wallHFt), 9);
+  const sumLenFt = Math.max(rawWalls.reduce((s, w) => s + w.totalLenFt, 0), 4);
+  const targetInnerW = baseW - padL - padR - Math.max(0, rawWalls.length - 1) * gapPx;
 
-  let cursorX = (W - (usableW + Math.max(0, segs.length - 1) * gapPx)) / 2;
+  // Scale proportionally, clamping minimum widths so labels & HDUE markers never collide
+  const pxPerFt =
+    rawWalls.length === 1
+      ? Math.min(24, Math.max(12, targetInnerW / sumLenFt))
+      : Math.max(12, Math.min(20, targetInnerW / sumLenFt));
+
+  const sized = rawWalls.map((w) => {
+    const minW = w.wallType === 'PERF' && w.openLenFt > 0 ? 168 : w.wallType === 'PERF' ? 112 : 96;
+    const rawW = w.totalLenFt * pxPerFt;
+    const pxW =
+      rawWalls.length === 1
+        ? Math.min(baseW - padL - padR, Math.max(220, rawW))
+        : Math.max(minW, rawW);
+    const pxH = Math.min(drawH, Math.max(66, (w.wallHFt / maxWallH) * drawH));
+    return { ...w, pxW, pxH };
+  });
+
+  const totalWallsPx = sized.reduce((s, w) => s + w.pxW, 0) + Math.max(0, sized.length - 1) * gapPx;
+  const W = Math.max(baseW, padL + totalWallsPx + padR);
+  let cursorX = (W - totalWallsPx) / 2;
+
+  const drawableWalls: DrawableWall[] = sized.map((w) => {
+    const x = cursorX;
+    cursorX += w.pxW + gapPx;
+    return { ...w, x };
+  });
+
+  const firstWall = drawableWalls[0];
+  const lastWall = drawableWalls[drawableWalls.length - 1];
+  const allSameHeight = drawableWalls.every((w) => Math.abs(w.wallHFt - firstWall.wallHFt) < 0.05);
+
+  const footerParts: string[] = [];
+  if (perfCount > 0) footerParts.push(`${perfCount} Perf`);
+  if (segCount > 0) footerParts.push(`${segCount} Seg`);
+  const countText = `${rawWalls.length} Wall${rawWalls.length === 1 ? '' : 's'}${
+    perfCount > 0 && segCount > 0 ? ` (${footerParts.join(' + ')})` : ''
+  }`;
+
+  const needsScroll = W > baseW + 20;
 
   return (
     <div className="diagram-card" aria-label={`Grid elevation schematic for ${gridLine.name}`}>
       <div className="diagram-head">
         <span className="diagram-title">{gridLine.name}</span>
         <span className="diagram-meta">
-          {gridLine.story} · Segmented Elevation Schematic
+          {gridLine.story} · {elevationType}
         </span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="grid-svg" role="img">
-        <defs>
-          <pattern id="wsp-hatch-seg" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="8" stroke="#0284c7" strokeWidth="1.2" strokeOpacity="0.32" />
-          </pattern>
-          <marker id="arrow-head-seg" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-            <polygon points="0 0, 8 3, 0 6" fill="#0f172a" />
-          </marker>
-        </defs>
+      <div className={needsScroll ? 'diagram-svg-scroll' : undefined}>
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="grid-svg"
+          style={needsScroll ? { minWidth: `${Math.min(W, 1200)}px` } : undefined}
+          role="img"
+        >
+          <defs>
+            <pattern id="wsp-hatch-perf" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <line x1="0" y1="0" x2="0" y2="8" stroke="#0284c7" strokeWidth="1.2" strokeOpacity="0.34" />
+            </pattern>
+            <pattern id="wsp-hatch-seg-mix" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+              <line x1="0" y1="0" x2="0" y2="8" stroke="#0f766e" strokeWidth="1.2" strokeOpacity="0.34" />
+            </pattern>
+            <marker id="arrow-head-all" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#0f172a" />
+            </marker>
+          </defs>
 
-        {/* Foundation Line */}
-        <line x1={padL - 10} y1={baseY} x2={W - padR + 10} y2={baseY} stroke="#334155" strokeWidth="3" />
-
-        {/* Lateral Load Arrow */}
-        <line
-          x1={padL - 32}
-          y1={padTop + 12}
-          x2={padL + 6}
-          y2={padTop + 12}
-          stroke="#0f172a"
-          strokeWidth="2.2"
-          markerEnd="url(#arrow-head-seg)"
-        />
-        <text x={padL - 34} y={padTop + 5} fontSize="10.5" fontWeight="700" fill="#0f172a" textAnchor="end">
-          V = {forceVal.toLocaleString()} lb
-        </text>
-
-        {segs.length === 0 ? (
-          <text x={W / 2} y={baseY - 40} fontSize="12" fill="#64748b" textAnchor="middle">
-            Add wall segments below to see the grid schematic
+          {/* Lateral Load Arrow */}
+          <line
+            x1={Math.max(18, firstWall.x - 42)}
+            y1={baseY - firstWall.pxH + 6}
+            x2={firstWall.x - 6}
+            y2={baseY - firstWall.pxH + 6}
+            stroke="#0f172a"
+            strokeWidth="2.2"
+            markerEnd="url(#arrow-head-all)"
+          />
+          <text
+            x={Math.max(14, firstWall.x - 10)}
+            y={baseY - firstWall.pxH - 5}
+            fontSize="10.2"
+            fontWeight="700"
+            fill="#0f172a"
+            textAnchor="end"
+          >
+            V = {totalForceVal.toLocaleString()} lb
           </text>
-        ) : (
-          segs.map((seg) => {
-            const swPx = Math.max(48, (Math.max(seg.lengthFt, 1) / totalSegLen) * usableW);
-            const shPx = Math.max(48, (Math.max(seg.heightFt, 1) / maxSegH) * (drawH - 6));
-            const x = cursorX;
-            const y = baseY - shPx;
-            cursorX += swPx + gapPx;
 
+          {/* Shared Foundation Line */}
+          <line
+            x1={firstWall.x - 16}
+            y1={baseY}
+            x2={lastWall.x + lastWall.pxW + 16}
+            y2={baseY}
+            stroke="#334155"
+            strokeWidth="3"
+          />
+
+          {/* Draw every perforated & segmented wall */}
+          {drawableWalls.map((wall) => {
+            const topY = baseY - wall.pxH;
+            const hd = wall.holdDown;
+            const notReq = hd?.notRequired ?? true;
+            const selectedModel = hd?.selectedModel ?? null;
+            const tieLabel = notReq
+              ? 'None'
+              : selectedModel ?? (gridLine.tieType === 'Hold Down' ? 'HDUE?' : 'MST?');
+            const tieColor = notReq ? '#64748b' : selectedModel ? '#ea580c' : '#b42318';
+
+            const badgeColor = wall.wallType === 'PERF' ? '#0369a1' : '#0f766e';
+            const badgeBg = wall.wallType === 'PERF' ? '#e0f2fe' : '#ccfbf1';
+
+            // Top tag pill
+            const tagText = allSameHeight
+              ? `${wall.label} · ${wall.swCode}`
+              : `${wall.label} · ${wall.swCode} · ${wall.wallHFt.toFixed(1)}′`;
+            const pillW = Math.min(wall.pxW, Math.max(66, tagText.length * 6.4 + 12));
+
+            // Tie label placement: inward-anchored under each end for wide walls, centered for narrow walls
+            const showDualTieLabels = wall.pxW >= 165;
+
+            if (wall.wallType === 'PERF') {
+              const leftLen = wall.openLenFt > 0 ? wall.fullLenFt / 2 : wall.fullLenFt;
+              const leftW = (leftLen / wall.totalLenFt) * wall.pxW;
+              const openW = (wall.openLenFt / wall.totalLenFt) * wall.pxW;
+              const openPxH = (wall.openHFt / wall.wallHFt) * wall.pxH;
+              const rightX = wall.x + leftW + openW;
+              const rightW = Math.max(0, wall.x + wall.pxW - rightX);
+
+              return (
+                <g key={wall.key}>
+                  {/* Top Wall Tag */}
+                  <rect
+                    x={wall.x + wall.pxW / 2 - pillW / 2}
+                    y={topY - 22}
+                    width={pillW}
+                    height={16}
+                    rx="3"
+                    fill={badgeBg}
+                    stroke={badgeColor}
+                    strokeWidth="0.9"
+                  />
+                  <text
+                    x={wall.x + wall.pxW / 2}
+                    y={topY - 10.5}
+                    fontSize="9.2"
+                    fontWeight="700"
+                    fill={badgeColor}
+                    textAnchor="middle"
+                  >
+                    {tagText}
+                  </text>
+
+                  {/* Outer Wall Frame */}
+                  <rect
+                    x={wall.x}
+                    y={topY}
+                    width={wall.pxW}
+                    height={wall.pxH}
+                    fill="#f8fafc"
+                    stroke="#0f172a"
+                    strokeWidth="1.9"
+                  />
+
+                  {/* Left Pier */}
+                  {leftW > 0.5 && (
+                    <>
+                      <rect
+                        x={wall.x}
+                        y={topY}
+                        width={leftW}
+                        height={wall.pxH}
+                        fill="url(#wsp-hatch-perf)"
+                        stroke="#0284c7"
+                        strokeWidth="1.1"
+                      />
+                      {leftW >= 28 && (
+                        <text
+                          x={wall.x + leftW / 2}
+                          y={topY + wall.pxH / 2 + 3.5}
+                          fontSize="9.5"
+                          fontWeight="700"
+                          fill="#0c4a6e"
+                          textAnchor="middle"
+                        >
+                          {wall.swCode}
+                        </text>
+                      )}
+                    </>
+                  )}
+
+                  {/* Opening Cutout */}
+                  {openW > 1 && openPxH > 1 && (
+                    <>
+                      <rect
+                        x={wall.x + leftW}
+                        y={baseY - openPxH}
+                        width={openW}
+                        height={openPxH}
+                        fill="#ffffff"
+                        stroke="#64748b"
+                        strokeWidth="1.3"
+                        strokeDasharray="4 3"
+                      />
+                      <line
+                        x1={wall.x + leftW}
+                        y1={baseY - openPxH}
+                        x2={wall.x + leftW + openW}
+                        y2={baseY}
+                        stroke="#cbd5e1"
+                        strokeWidth="0.9"
+                      />
+                      <line
+                        x1={wall.x + leftW + openW}
+                        y1={baseY - openPxH}
+                        x2={wall.x + leftW}
+                        y2={baseY}
+                        stroke="#cbd5e1"
+                        strokeWidth="0.9"
+                      />
+                      {openW >= 78 && (
+                        <text
+                          x={wall.x + leftW + openW / 2}
+                          y={baseY - openPxH / 2 + 3.5}
+                          fontSize="9.2"
+                          fontWeight="600"
+                          fill="#475569"
+                          textAnchor="middle"
+                        >
+                          {wall.openLenFt.toFixed(1)}′ × {wall.openHFt.toFixed(1)}′
+                        </text>
+                      )}
+                      {openW >= 38 && openW < 78 && (
+                        <text
+                          x={wall.x + leftW + openW / 2}
+                          y={baseY - openPxH / 2 + 3.5}
+                          fontSize="8.2"
+                          fontWeight="600"
+                          fill="#475569"
+                          textAnchor="middle"
+                        >
+                          Open
+                        </text>
+                      )}
+                    </>
+                  )}
+
+                  {/* Right Pier */}
+                  {rightW > 0.5 && (
+                    <>
+                      <rect
+                        x={rightX}
+                        y={topY}
+                        width={rightW}
+                        height={wall.pxH}
+                        fill="url(#wsp-hatch-perf)"
+                        stroke="#0284c7"
+                        strokeWidth="1.1"
+                      />
+                      {rightW >= 28 && (
+                        <text
+                          x={rightX + rightW / 2}
+                          y={topY + wall.pxH / 2 + 3.5}
+                          fontSize="9.5"
+                          fontWeight="700"
+                          fill="#0c4a6e"
+                          textAnchor="middle"
+                        >
+                          {wall.swCode}
+                        </text>
+                      )}
+                    </>
+                  )}
+
+                  {/* Orange HDUE / Strap Tie Posts */}
+                  <rect x={wall.x + 2} y={baseY - 15} width="6.5" height="15" fill={tieColor} rx="1" />
+                  <rect x={wall.x + wall.pxW - 8.5} y={baseY - 15} width="6.5" height="15" fill={tieColor} rx="1" />
+                  {showDualTieLabels ? (
+                    <>
+                      <text x={wall.x + 2} y={baseY + 14} fontSize="8.8" fontWeight="700" fill={tieColor} textAnchor="start">
+                        {tieLabel}
+                      </text>
+                      <text x={wall.x + wall.pxW - 2} y={baseY + 14} fontSize="8.8" fontWeight="700" fill={tieColor} textAnchor="end">
+                        {tieLabel}
+                      </text>
+                    </>
+                  ) : (
+                    <text x={wall.x + wall.pxW / 2} y={baseY + 14} fontSize="8.8" fontWeight="700" fill={tieColor} textAnchor="middle">
+                      {tieLabel}
+                    </text>
+                  )}
+
+                  {/* Per-wall Length Dimension */}
+                  <line x1={wall.x} y1={baseY + 28} x2={wall.x + wall.pxW} y2={baseY + 28} stroke="#64748b" strokeWidth="1" />
+                  <line x1={wall.x} y1={baseY + 24} x2={wall.x} y2={baseY + 32} stroke="#64748b" strokeWidth="1" />
+                  <line x1={wall.x + wall.pxW} y1={baseY + 24} x2={wall.x + wall.pxW} y2={baseY + 32} stroke="#64748b" strokeWidth="1" />
+                  <text
+                    x={wall.x + wall.pxW / 2}
+                    y={baseY + 40}
+                    fontSize="9.2"
+                    fontWeight="600"
+                    fill="#334155"
+                    textAnchor="middle"
+                  >
+                    {wall.totalLenFt.toFixed(1)}′ ({wall.fullLenFt.toFixed(1)}′ full)
+                  </text>
+                </g>
+              );
+            }
+
+            // Segmented wall
             return (
-              <g key={seg.id}>
-                <rect x={x} y={y} width={swPx} height={shPx} fill="url(#wsp-hatch-seg)" stroke="#0f172a" strokeWidth="2" />
-                <text x={x + swPx / 2} y={y + shPx / 2 - 2} fontSize="11" fontWeight="700" fill="#0c4a6e" textAnchor="middle">
-                  {seg.swCode}
+              <g key={wall.key}>
+                {/* Top Wall Tag */}
+                <rect
+                  x={wall.x + wall.pxW / 2 - pillW / 2}
+                  y={topY - 22}
+                  width={pillW}
+                  height={16}
+                  rx="3"
+                  fill={badgeBg}
+                  stroke={badgeColor}
+                  strokeWidth="0.9"
+                />
+                <text
+                  x={wall.x + wall.pxW / 2}
+                  y={topY - 10.5}
+                  fontSize="9.2"
+                  fontWeight="700"
+                  fill={badgeColor}
+                  textAnchor="middle"
+                >
+                  {tagText}
                 </text>
-                <text x={x + swPx / 2} y={y + shPx / 2 + 12} fontSize="9.5" fontWeight="600" fill="#334155" textAnchor="middle">
-                  {seg.lengthFt}′ × {seg.heightFt}′
+
+                <rect
+                  x={wall.x}
+                  y={topY}
+                  width={wall.pxW}
+                  height={wall.pxH}
+                  fill="url(#wsp-hatch-seg-mix)"
+                  stroke="#0f172a"
+                  strokeWidth="1.9"
+                />
+                <text
+                  x={wall.x + wall.pxW / 2}
+                  y={topY + wall.pxH / 2 - 2}
+                  fontSize="10"
+                  fontWeight="700"
+                  fill="#134e4a"
+                  textAnchor="middle"
+                >
+                  {wall.swCode}
                 </text>
-                {/* HDUE / Strap Tie Icons */}
-                <rect x={x + 2} y={baseY - 14} width="6" height="14" fill={tieColor} rx="1" />
-                <rect x={x + swPx - 8} y={baseY - 14} width="6" height="14" fill={tieColor} rx="1" />
-                <text x={x + swPx / 2} y={baseY + 15} fontSize="9" fontWeight="700" fill={tieColor} textAnchor="middle">
-                  {tieLabel}
+                <text
+                  x={wall.x + wall.pxW / 2}
+                  y={topY + wall.pxH / 2 + 11}
+                  fontSize="8.8"
+                  fontWeight="600"
+                  fill="#334155"
+                  textAnchor="middle"
+                >
+                  {wall.totalLenFt.toFixed(1)}′ × {wall.wallHFt.toFixed(1)}′
+                </text>
+
+                {/* Orange HDUE / Strap Tie Posts */}
+                <rect x={wall.x + 2} y={baseY - 15} width="6.5" height="15" fill={tieColor} rx="1" />
+                <rect x={wall.x + wall.pxW - 8.5} y={baseY - 15} width="6.5" height="15" fill={tieColor} rx="1" />
+                {showDualTieLabels ? (
+                  <>
+                    <text x={wall.x + 2} y={baseY + 14} fontSize="8.8" fontWeight="700" fill={tieColor} textAnchor="start">
+                      {tieLabel}
+                    </text>
+                    <text x={wall.x + wall.pxW - 2} y={baseY + 14} fontSize="8.8" fontWeight="700" fill={tieColor} textAnchor="end">
+                      {tieLabel}
+                    </text>
+                  </>
+                ) : (
+                  <text x={wall.x + wall.pxW / 2} y={baseY + 14} fontSize="8.8" fontWeight="700" fill={tieColor} textAnchor="middle">
+                    {tieLabel}
+                  </text>
+                )}
+
+                {/* Per-wall Length Dimension */}
+                <line x1={wall.x} y1={baseY + 28} x2={wall.x + wall.pxW} y2={baseY + 28} stroke="#64748b" strokeWidth="1" />
+                <line x1={wall.x} y1={baseY + 24} x2={wall.x} y2={baseY + 32} stroke="#64748b" strokeWidth="1" />
+                <line x1={wall.x + wall.pxW} y1={baseY + 24} x2={wall.x + wall.pxW} y2={baseY + 32} stroke="#64748b" strokeWidth="1" />
+                <text
+                  x={wall.x + wall.pxW / 2}
+                  y={baseY + 40}
+                  fontSize="9.2"
+                  fontWeight="600"
+                  fill="#334155"
+                  textAnchor="middle"
+                >
+                  {wall.totalLenFt.toFixed(1)}′
                 </text>
               </g>
             );
-          })
-        )}
+          })}
 
-        <text x={W / 2} y={baseY + 38} fontSize="10.5" fontWeight="600" fill="#334155" textAnchor="middle">
-          {segs.length} Segment{segs.length === 1 ? '' : 's'} · Total Length:{' '}
-          {segs.reduce((s, w) => s + w.lengthFt, 0).toFixed(1)} ft
-        </text>
-      </svg>
+          {/* Overall Height Dimension on Right when all walls match */}
+          {allSameHeight && (
+            <>
+              <line
+                x1={lastWall.x + lastWall.pxW + 22}
+                y1={baseY - lastWall.pxH}
+                x2={lastWall.x + lastWall.pxW + 22}
+                y2={baseY}
+                stroke="#475569"
+                strokeWidth="1.2"
+              />
+              <line
+                x1={lastWall.x + lastWall.pxW + 17}
+                y1={baseY - lastWall.pxH}
+                x2={lastWall.x + lastWall.pxW + 27}
+                y2={baseY - lastWall.pxH}
+                stroke="#475569"
+                strokeWidth="1.2"
+              />
+              <line
+                x1={lastWall.x + lastWall.pxW + 17}
+                y1={baseY}
+                x2={lastWall.x + lastWall.pxW + 27}
+                y2={baseY}
+                stroke="#475569"
+                strokeWidth="1.2"
+              />
+              <text
+                x={lastWall.x + lastWall.pxW + 31}
+                y={baseY - lastWall.pxH / 2 + 4}
+                fontSize="10.2"
+                fontWeight="600"
+                fill="#334155"
+              >
+                {lastWall.wallHFt.toFixed(1)}′
+              </text>
+            </>
+          )}
+
+          {/* Footer Summary */}
+          <text x={W / 2} y={H - 5} fontSize="10" fontWeight="600" fill="#475569" textAnchor="middle">
+            {countText} · Total Length: {totalLenAll.toFixed(1)} ft
+            {perfCount > 0 ? ` (Full-height: ${totalFullAll.toFixed(1)} ft)` : ''}
+          </text>
+        </svg>
+      </div>
     </div>
   );
 }

@@ -573,11 +573,11 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 /* Live SVG Grid Plan + Elevation Schematic pair */
 .diagram-grid {
   display: grid;
-  grid-template-columns: minmax(320px, 460px) minmax(0, 1fr);
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
   gap: 16px;
   align-items: stretch;
 }
-@media (max-width: 960px) {
+@media (max-width: 1180px) {
   .diagram-grid {
     grid-template-columns: 1fr;
   }
@@ -611,17 +611,64 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   color: var(--ink-muted);
   font-weight: 500;
 }
+.diagram-svg-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
 .grid-svg {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 240px;
+  max-height: 248px;
 }
 .big-plan-svg {
   display: block;
   width: 100%;
   height: auto;
   max-height: 460px;
+}
+.wall-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border: 1px solid transparent;
+}
+.wall-type-badge.perf {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #7dd3fc;
+}
+.wall-type-badge.seg {
+  background: #ccfbf1;
+  color: #0f766e;
+  border-color: #5eead4;
+}
+.wall-type-badge.mixed {
+  background: #ffedd5;
+  color: #c2410c;
+  border-color: #fdba74;
+}
+.wall-type-badge.none {
+  background: var(--surface-inset);
+  color: var(--ink-muted);
+  border-color: var(--border);
+}
+.mixed-totals-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  font-size: var(--text-sm);
 }
 
 /* Print Sheet Preview */

@@ -59,7 +59,7 @@ export function GridPlanSetupView({
       state.project.asceEdition,
       state.project.buildingCode
     );
-    gridStatusByTag.set(tag, { id: gl.id, pass: res.windPass && res.seismicPass, method: gl.method });
+    gridStatusByTag.set(tag, { id: gl.id, pass: res.windPass && res.seismicPass, method: res.effectiveMethod });
   }
 
   const updateAxis = (
