@@ -7,6 +7,7 @@ import {
   History,
   Layers,
   LogOut,
+  Menu,
   Save,
   ShieldCheck,
   Table2,
@@ -21,6 +22,7 @@ import { LoadsView } from './components/LoadsView';
 import { ProjectSetupView } from './components/ProjectSetupView';
 import { ShearWallsView } from './components/ShearWallsView';
 import {
+  calcGridLine,
   calcSeismicLoads,
   calcShearCapacities,
   calcWindPressure,
@@ -57,6 +59,7 @@ export function App() {
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
   const [showRecentsModal, setShowRecentsModal] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [recents, setRecents] = useState<RecentProjectEntry[]>(() => loadRecentProjects());
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -127,6 +130,40 @@ export function App() {
     [state.project.buildingCode, state.project.asceEdition, state.project.sdpwsEdition]
   );
 
+  const failingGridCount = useMemo(
+    () =>
+      state.gridLines.filter((gl) => {
+        const r = calcGridLine(
+          gl,
+          windResult.designPressurePsf,
+          seismicResult,
+          caps,
+          state.seismic.sds,
+          state.seismic.sdc,
+          state.project.sdpwsEdition,
+          state.project.asceEdition,
+          state.project.buildingCode
+        );
+        return !r.windPass || !r.seismicPass || (!r.holdDown.notRequired && !r.holdDown.selectedModel);
+      }).length,
+    [
+      state.gridLines,
+      windResult.designPressurePsf,
+      seismicResult,
+      caps,
+      state.seismic.sds,
+      state.seismic.sdc,
+      state.project.sdpwsEdition,
+      state.project.asceEdition,
+      state.project.buildingCode,
+    ]
+  );
+
+  const goTab = (tab: TabKey) => {
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+  };
+
   const handleSaveJson = () => {
     downloadProjectJson(state);
     setRecents(saveRecentProject(state));
@@ -138,7 +175,7 @@ export function App() {
     const next = createTemplateState(template);
     setState(next);
     setShowNewModal(false);
-    setActiveTab('setup');
+    goTab('setup');
     setToast({ kind: 'ok', text: `Started "${label}" (Undo available)` });
   };
 
@@ -146,7 +183,7 @@ export function App() {
     setRecents(saveRecentProject(state));
     setState(entry.state);
     setShowRecentsModal(false);
-    setActiveTab('walls');
+    goTab('walls');
     setToast({ kind: 'ok', text: `Switched to "${entry.name}"` });
   };
 
@@ -164,7 +201,7 @@ export function App() {
         kind: 'ok',
         text: `Opened "${file.name}" (${loaded.gridLines.length} grid line${loaded.gridLines.length === 1 ? '' : 's'})`,
       });
-      setActiveTab('walls');
+      goTab('walls');
     } catch (err) {
       setToast({
         kind: 'err',
@@ -172,6 +209,10 @@ export function App() {
       });
     }
   };
+
+  const activeProjLabel = [state.project.projectNumber, state.project.name || 'Untitled Project']
+    .filter(Boolean)
+    .join(' — ');
 
   return (
     <div className="app-shell">
@@ -195,110 +236,128 @@ export function App() {
             <h1 className="sidebar-title">Lateral Calcs</h1>
             <div className="sidebar-subtitle">Traditional Wood-Frame</div>
           </div>
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+            onClick={() => setMobileMenuOpen((v) => !v)}
+          >
+            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Primary navigation">
-          <button
-            type="button"
-            id="tab-setup"
-            className={`sidebar-btn ${activeTab === 'setup' ? 'active' : ''}`}
-            onClick={() => setActiveTab('setup')}
-          >
-            <FolderCog size={17} />
-            <span>1. Project Setup</span>
-          </button>
-          <button
-            type="button"
-            id="tab-loads"
-            className={`sidebar-btn ${activeTab === 'loads' ? 'active' : ''}`}
-            onClick={() => setActiveTab('loads')}
-          >
-            <Wind size={17} />
-            <span>2. Wind &amp; Seismic</span>
-          </button>
-          <button
-            type="button"
-            id="tab-walls"
-            className={`sidebar-btn ${activeTab === 'walls' ? 'active' : ''}`}
-            onClick={() => setActiveTab('walls')}
-          >
-            <Layers size={17} />
-            <span>3. Shear Walls &amp; HDUE</span>
-            {state.gridLines.length > 0 && (
-              <span className="sidebar-count">{state.gridLines.length}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            id="tab-capacities"
-            className={`sidebar-btn ${activeTab === 'capacities' ? 'active' : ''}`}
-            onClick={() => setActiveTab('capacities')}
-          >
-            <Table2 size={17} />
-            <span>4. Shear Capacities</span>
-          </button>
-          <button
-            type="button"
-            id="tab-export"
-            className={`sidebar-btn ${activeTab === 'export' ? 'active' : ''}`}
-            onClick={() => setActiveTab('export')}
-          >
-            <FileDown size={17} />
-            <span>Export Preview</span>
-          </button>
-        </nav>
+        <div className="sidebar-project-chip" title={activeProjLabel}>
+          {activeProjLabel}
+        </div>
 
-        <div className="sidebar-footer">
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".json,application/json"
-            style={{ display: 'none' }}
-            onChange={handleOpenJson}
-          />
-          <button
-            type="button"
-            id="btn-new-project"
-            className="sidebar-action-btn"
-            onClick={() => setShowNewModal(true)}
-          >
-            <FilePlus2 size={16} />
-            <span>New Project</span>
-          </button>
-          <button
-            type="button"
-            id="btn-recent-projects"
-            className="sidebar-action-btn"
-            onClick={() => {
-              setRecents(loadRecentProjects());
-              setShowRecentsModal(true);
-            }}
-          >
-            <History size={16} />
-            <span>Recent{recents.length > 0 ? ` (${recents.length})` : ''}</span>
-          </button>
-          <button
-            type="button"
-            className="sidebar-action-btn"
-            onClick={() => fileRef.current?.click()}
-          >
-            <FolderOpen size={16} />
-            <span>Open Project</span>
-          </button>
-          <button type="button" className="sidebar-action-btn" onClick={handleSaveJson}>
-            <Save size={16} />
-            <span>Save Project</span>
-          </button>
-          <a
-            href="/logout"
-            id="btn-sign-out"
-            className="sidebar-action-btn"
-            style={{ textDecoration: 'none' }}
-            title="Sign out of this workspace"
-          >
-            <LogOut size={16} />
-            <span>Sign Out</span>
-          </a>
+        <div className={`sidebar-collapsible ${mobileMenuOpen ? 'open' : ''}`}>
+          <nav className="sidebar-nav" aria-label="Primary navigation">
+            <button
+              type="button"
+              id="tab-setup"
+              className={`sidebar-btn ${activeTab === 'setup' ? 'active' : ''}`}
+              onClick={() => goTab('setup')}
+            >
+              <FolderCog size={17} />
+              <span>1. Project Setup</span>
+            </button>
+            <button
+              type="button"
+              id="tab-loads"
+              className={`sidebar-btn ${activeTab === 'loads' ? 'active' : ''}`}
+              onClick={() => goTab('loads')}
+            >
+              <Wind size={17} />
+              <span>2. Wind &amp; Seismic</span>
+            </button>
+            <button
+              type="button"
+              id="tab-walls"
+              className={`sidebar-btn ${activeTab === 'walls' ? 'active' : ''}`}
+              onClick={() => goTab('walls')}
+            >
+              <Layers size={17} />
+              <span>3. Shear Walls &amp; HDUE</span>
+              {state.gridLines.length > 0 && (
+                <span className={`sidebar-count ${failingGridCount > 0 ? 'fail' : 'ok'}`}>
+                  {failingGridCount > 0 ? `${failingGridCount} FAIL` : state.gridLines.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              id="tab-capacities"
+              className={`sidebar-btn ${activeTab === 'capacities' ? 'active' : ''}`}
+              onClick={() => goTab('capacities')}
+            >
+              <Table2 size={17} />
+              <span>4. Shear Capacities</span>
+            </button>
+            <button
+              type="button"
+              id="tab-export"
+              className={`sidebar-btn ${activeTab === 'export' ? 'active' : ''}`}
+              onClick={() => goTab('export')}
+            >
+              <FileDown size={17} />
+              <span>Export Preview</span>
+            </button>
+          </nav>
+
+          <div className="sidebar-footer">
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={handleOpenJson}
+            />
+            <div className="sidebar-footer-grid">
+              <button
+                type="button"
+                id="btn-new-project"
+                className="sidebar-action-btn"
+                onClick={() => setShowNewModal(true)}
+              >
+                <FilePlus2 size={14} />
+                <span>New</span>
+              </button>
+              <button
+                type="button"
+                id="btn-recent-projects"
+                className="sidebar-action-btn"
+                onClick={() => {
+                  setRecents(loadRecentProjects());
+                  setShowRecentsModal(true);
+                }}
+              >
+                <History size={14} />
+                <span>Recent{recents.length > 0 ? ` (${recents.length})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                className="sidebar-action-btn"
+                onClick={() => fileRef.current?.click()}
+              >
+                <FolderOpen size={14} />
+                <span>Open</span>
+              </button>
+              <button type="button" className="sidebar-action-btn" onClick={handleSaveJson}>
+                <Save size={14} />
+                <span>Save</span>
+              </button>
+            </div>
+            <a
+              href="/logout"
+              id="btn-sign-out"
+              className="sidebar-action-btn"
+              style={{ textDecoration: 'none' }}
+              title="Sign out of this workspace"
+            >
+              <LogOut size={15} />
+              <span>Sign Out</span>
+            </a>
+          </div>
         </div>
       </aside>
 
@@ -311,10 +370,16 @@ export function App() {
           )}
 
           <div className="top-util-bar no-print">
-            <span className="autosave-tag">
-              <span className="autosave-dot" aria-hidden="true" />
-              Auto-saved locally at {lastSavedAt}
-            </span>
+            <div className="criteria-inline-pills" aria-label="Design criteria">
+              <span className="criteria-pill" style={{ color: '#0369a1', borderColor: '#bae6fd', background: '#f0f9ff' }}>
+                <ShieldCheck size={12} />
+                {designCriteria.slice(0, 3).join(' · ')}
+              </span>
+              <span className="autosave-tag">
+                <span className="autosave-dot" aria-hidden="true" />
+                Saved {lastSavedAt}
+              </span>
+            </div>
             <button
               type="button"
               id="btn-undo"
@@ -327,21 +392,6 @@ export function App() {
               Undo{history.length > 0 ? ` (${history.length})` : ''}
             </button>
           </div>
-
-          <aside className="criteria-card no-print" aria-label="Design criteria">
-            <div className="criteria-header">
-              <ShieldCheck size={14} />
-              Design Criteria
-            </div>
-            <ul className="criteria-list">
-              {designCriteria.map((c) => (
-                <li key={c}>
-                  <span className="criteria-dot" aria-hidden="true" />
-                  {c}
-                </li>
-              ))}
-            </ul>
-          </aside>
 
           {activeTab === 'setup' && (
             <ProjectSetupView

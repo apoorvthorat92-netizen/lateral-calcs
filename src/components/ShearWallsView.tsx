@@ -455,6 +455,23 @@ export function ShearWallsView({
             </div>
           </div>
 
+          <div className="sticky-grid-strip">
+            <div className="sticky-grid-items">
+              <span style={{ color: 'var(--ink)' }}>{activeGl.name}</span>
+              <span className={`status-badge ${activeResult.windPass ? 'ok' : 'fail'}`}>
+                Wind {activeResult.windPass ? 'PASS' : 'FAIL'} ·{' '}
+                {Number.isFinite(activeResult.windDc) ? activeResult.windDc.toFixed(2) : '∞'}
+              </span>
+              <span className={`status-badge ${activeResult.seismicPass ? 'ok' : 'fail'}`}>
+                Seis {activeResult.seismicPass ? 'PASS' : 'FAIL'} ·{' '}
+                {Number.isFinite(activeResult.seismicDc) ? activeResult.seismicDc.toFixed(2) : '∞'}
+              </span>
+            </div>
+            <span style={{ color: activeResult.holdDown.selectedModel ? '#c2410c' : 'var(--ink-muted)', fontSize: '0.76rem' }}>
+              Gov: {activeResult.holdDown.selectedModel ?? (activeResult.holdDown.notRequired ? 'None req’d' : 'Exceeds')}
+            </span>
+          </div>
+
           <div className="panel-body">
             {/* Live Grid Line Plan (Left) + Elevation Schematic (Right) */}
             <div className="diagram-grid">
@@ -479,6 +496,12 @@ export function ShearWallsView({
                 </div>
                 <div className="kpi-sub">
                   {fmt(activeResult.windForceLb, 0)} lb / {fmt(activeResult.windCapacityLb, 0)} lb
+                </div>
+                <div className="dc-bar" aria-hidden="true">
+                  <div
+                    className={`dc-bar-fill ${activeResult.windDc > 1 ? 'fail' : activeResult.windDc >= 0.85 ? 'warn' : 'ok'}`}
+                    style={{ width: `${Math.min(100, Math.max(0, Number.isFinite(activeResult.windDc) ? activeResult.windDc * 100 : 100))}%` }}
+                  />
                 </div>
                 {!activeResult.windPass && (
                   <>
@@ -511,6 +534,12 @@ export function ShearWallsView({
                 </div>
                 <div className="kpi-sub">
                   {fmt(activeResult.seismicForceLb, 0)} lb / {fmt(activeResult.seismicCapacityLb, 0)} lb
+                </div>
+                <div className="dc-bar" aria-hidden="true">
+                  <div
+                    className={`dc-bar-fill ${activeResult.seismicDc > 1 ? 'fail' : activeResult.seismicDc >= 0.85 ? 'warn' : 'ok'}`}
+                    style={{ width: `${Math.min(100, Math.max(0, Number.isFinite(activeResult.seismicDc) ? activeResult.seismicDc * 100 : 100))}%` }}
+                  />
                 </div>
                 {!activeResult.seismicPass && (
                   <>
