@@ -63,9 +63,6 @@ export function ShearWallsView({
   const activeGl =
     levelGridLines.find((g) => g.id === selectedId) ?? levelGridLines[0] ?? null;
 
-  const levelPrefixFor = (lvl: StoryLevel) =>
-    lvl === 'First Story' ? '1ST FLOOR' : lvl === 'Second Story' ? '2ND FLOOR' : '3RD FLOOR';
-
   const handleOpenGrid = (tag: string, axis: 'H' | 'V', tribWidthFt: number, totalSpanFt: number) => {
     const cleanTag = tag.trim().toUpperCase();
     const existing = state.gridLines.find(
@@ -80,7 +77,7 @@ export function ShearWallsView({
     const newId = createId('gl');
     const newGl: GridLineItem = {
       id: newId,
-      name: `${levelPrefixFor(activeLevel)} GRID ${cleanTag}`,
+      name: `GRID ${cleanTag}`,
       method,
       story: activeLevel,
       windHeight1Ft: 14,
@@ -124,7 +121,6 @@ export function ShearWallsView({
 
   const addGridLine = (method: WallMethod) => {
     const newId = createId('gl');
-    const levelPrefix = levelPrefixFor(activeLevel);
     const usedTags = new Set(levelGridLines.map((g) => extractGridTag(g.name)));
     let nextTag = '';
     if (method === 'PERF') {
@@ -137,7 +133,7 @@ export function ShearWallsView({
     }
     const newGl: GridLineItem = {
       id: newId,
-      name: `${levelPrefix} GRID ${nextTag}`,
+      name: `GRID ${nextTag}`,
       method,
       story: activeLevel,
       windHeight1Ft: 14,
@@ -353,16 +349,10 @@ export function ShearWallsView({
         <section className="panel">
           <div className="panel-header">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minWidth: 260 }}>
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                <input
-                  className="text-input"
-                  style={{ maxWidth: 320, fontWeight: 700 }}
-                  value={activeGl.name}
-                  onChange={(e) =>
-                    updateGridLine(activeGl.id, (g) => ({ ...g, name: e.target.value }))
-                  }
-                  aria-label="Grid line name"
-                />
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                <h3 className="panel-title" style={{ fontSize: '1.1rem', letterSpacing: '0.01em' }}>
+                  {activeGl.name}
+                </h3>
                 <div className="method-toggle">
                   <button
                     type="button"

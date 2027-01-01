@@ -68,17 +68,27 @@ export function GridPlanSetupView({
     patch: Partial<GridAxisDef>
   ) => {
     onChange((prev) => {
+      const oldAxis = prev.gridPlan[axisKey].find((a) => a.id === id);
+      const oldTag = oldAxis ? oldAxis.label.trim().toUpperCase() : '';
+      const newTag = patch.label !== undefined ? patch.label.trim().toUpperCase() : oldTag;
+
       const nextPlan = {
         ...prev.gridPlan,
         [axisKey]: prev.gridPlan[axisKey].map((a) => (a.id === id ? { ...a, ...patch } : a)),
       };
+      const renamedLines =
+        oldTag && newTag && oldTag !== newTag
+          ? prev.gridLines.map((gl) =>
+              extractGridTag(gl.name) === oldTag ? { ...gl, name: `GRID ${newTag}` } : gl
+            )
+          : prev.gridLines;
       return {
         ...prev,
         gridPlan: nextPlan,
         gridLines: syncGridLinesWithPlan(
           nextPlan.horizontalGrids,
           nextPlan.verticalGrids,
-          prev.gridLines
+          renamedLines
         ),
       };
     });

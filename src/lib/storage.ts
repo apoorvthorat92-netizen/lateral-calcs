@@ -7,12 +7,19 @@ export function createId(prefix = 'id'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export function normalizeGridName(name: string): string {
+  const m = name.match(/\bGRID\s+([A-Z0-9]+)\b/i);
+  if (m) return `GRID ${m[1].toUpperCase()}`;
+  return name.trim();
+}
+
 export function loadProjectState(): LateralProjectState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw) as Partial<LateralProjectState>;
     const def = createDefaultState();
+    const loadedLines = Array.isArray(parsed.gridLines) ? parsed.gridLines : def.gridLines;
     return {
       project: { ...def.project, ...(parsed.project ?? {}) },
       wind: { ...def.wind, ...(parsed.wind ?? {}) },
@@ -30,7 +37,7 @@ export function loadProjectState(): LateralProjectState {
         Array.isArray(parsed.gridPlan.verticalGrids)
           ? parsed.gridPlan
           : def.gridPlan,
-      gridLines: Array.isArray(parsed.gridLines) ? parsed.gridLines : def.gridLines,
+      gridLines: loadedLines.map((gl) => ({ ...gl, name: normalizeGridName(gl.name) })),
       lrpItems: Array.isArray(parsed.lrpItems) ? parsed.lrpItems : def.lrpItems,
     };
   } catch {
@@ -83,7 +90,9 @@ export function parseProjectJson(text: string): LateralProjectState {
       Array.isArray(parsed.gridPlan.verticalGrids)
         ? parsed.gridPlan
         : def.gridPlan,
-    gridLines: Array.isArray(parsed.gridLines) ? parsed.gridLines : [],
+    gridLines: Array.isArray(parsed.gridLines)
+      ? parsed.gridLines.map((gl) => ({ ...gl, name: normalizeGridName(gl.name) }))
+      : [],
     lrpItems: Array.isArray(parsed.lrpItems) ? parsed.lrpItems : [],
   };
 }

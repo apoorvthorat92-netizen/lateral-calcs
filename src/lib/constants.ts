@@ -551,7 +551,7 @@ export function createDefaultState(): LateralProjectState {
     gridLines: [
       {
         id: 'gl-1',
-        name: 'MAIN FLOOR GRID A',
+        name: 'GRID A',
         method: 'PERF',
         story: 'First Story',
         windHeight1Ft: 14,
@@ -577,7 +577,7 @@ export function createDefaultState(): LateralProjectState {
       },
       {
         id: 'gl-2',
-        name: 'MAIN FLOOR GRID 1',
+        name: 'GRID 1',
         method: 'SEG',
         story: 'First Story',
         windHeight1Ft: 14,
