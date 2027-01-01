@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anchor, ArrowLeft, ArrowRight, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react';
+import { Anchor, ArrowLeft, ArrowRight, ChevronDown, Copy, Maximize2, Plus, Trash2, X } from 'lucide-react';
 import {
   BUILDING_CODE_PRESETS,
   SDPWS_LABELS,
@@ -69,13 +69,40 @@ export function ShearWallsView({
   const [subView, setSubView] = useState<'plan' | 'design'>('plan');
   const [hoveredWallKey, setHoveredWallKey] = useState<string | null>(null);
   const [gridSearch, setGridSearch] = useState('');
+  const [gridFilter, setGridFilter] = useState<'all' | 'failing' | 'interior' | 'offset'>('all');
+  const [showTribInputs, setShowTribInputs] = useState(false);
+  const [expandedDiagram, setExpandedDiagram] = useState<null | 'plan' | 'elevation'>(null);
 
   const levelGridLines = state.gridLines.filter((g) => g.story === activeLevel);
-  const filteredLevelGridLines = gridSearch.trim()
-    ? levelGridLines.filter((g) =>
-        g.name.toLowerCase().includes(gridSearch.trim().toLowerCase())
-      )
-    : levelGridLines;
+  const filteredLevelGridLines = levelGridLines.filter((g) => {
+    if (gridSearch.trim() && !g.name.toLowerCase().includes(gridSearch.trim().toLowerCase())) {
+      return false;
+    }
+    if (gridFilter === 'interior') {
+      return Boolean(g.isInterior) || g.perfWalls.some((w) => w.isInterior) || g.segWalls.some((w) => w.isInterior);
+    }
+    if (gridFilter === 'offset') {
+      return (
+        g.perfWalls.some((w) => (w.offsetFromGridFt ?? 0) > 0.75) ||
+        g.segWalls.some((w) => (w.offsetFromGridFt ?? 0) > 0.75)
+      );
+    }
+    if (gridFilter === 'failing') {
+      const r = calcGridLine(
+        g,
+        windPressurePsf,
+        seismicResult,
+        caps,
+        state.seismic.sds,
+        state.seismic.sdc,
+        state.project.sdpwsEdition,
+        state.project.asceEdition,
+        state.project.buildingCode
+      );
+      return !r.windPass || !r.seismicPass || (!r.holdDown.notRequired && !r.holdDown.selectedModel);
+    }
+    return true;
+  });
   const activeGl =
     levelGridLines.find((g) => g.id === selectedId) ?? levelGridLines[0] ?? null;
 
@@ -388,18 +415,42 @@ export function ShearWallsView({
             })}
           </div>
 
+          {levelGridLines.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <div className="filter-chips" role="group" aria-label="Filter grid lines by status">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['failing', 'Failing'],
+                    ['interior', 'Interior'],
+                    ['offset', 'Offset'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`filter-chip ${gridFilter === key ? 'active' : ''}`}
+                    onClick={() => setGridFilter(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {levelGridLines.length >= 4 && (
+                <input
+                  type="search"
+                  className="compact-input"
+                  style={{ width: 150, textAlign: 'left' }}
+                  placeholder="Search grids…"
+                  aria-label="Filter grid lines"
+                  value={gridSearch}
+                  onChange={(e) => setGridSearch(e.target.value)}
+                />
+              )}
+            </div>
+          )}
+
           <div className="gridline-pills">
-            {levelGridLines.length >= 4 && (
-              <input
-                type="search"
-                className="compact-input"
-                style={{ width: 150, textAlign: 'left' }}
-                placeholder="Search grids…"
-                aria-label="Filter grid lines"
-                value={gridSearch}
-                onChange={(e) => setGridSearch(e.target.value)}
-              />
-            )}
             {filteredLevelGridLines.length === 0 ? (
               <span className="field-hint">
                 {levelGridLines.length === 0
@@ -660,35 +711,122 @@ export function ShearWallsView({
                 Seis {activeResult.seismicPass ? 'PASS' : 'FAIL'} ·{' '}
                 {Number.isFinite(activeResult.seismicDc) ? activeResult.seismicDc.toFixed(2) : '∞'}
               </span>
+              <span style={{ color: activeResult.holdDown.selectedModel ? '#c2410c' : 'var(--ink-muted)', fontSize: '0.74rem' }}>
+                {activeResult.holdDown.selectedModel ?? (activeResult.holdDown.notRequired ? 'No HDUE' : 'Exceeds')}
+              </span>
             </div>
-            <span style={{ color: activeResult.holdDown.selectedModel ? '#c2410c' : 'var(--ink-muted)', fontSize: '0.76rem' }}>
-              Gov: {activeResult.holdDown.selectedModel ?? (activeResult.holdDown.notRequired ? 'None req’d' : 'Exceeds')}
-            </span>
+            <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="diagram-expand-btn"
+                onClick={() => {
+                  const next: PerfWallRow = {
+                    id: createId('pw'),
+                    swCode: 'SW2',
+                    perfLengthFt: 20,
+                    fullHeightLengthFt: 12,
+                    shortestSegFt: 4,
+                    wallHeightFt: 9,
+                    openingHeightFt: 6,
+                  };
+                  updateGridLine(activeGl.id, (g) => ({ ...g, perfWalls: [...g.perfWalls, next] }));
+                }}
+                title="Add Perforated shear wall"
+              >
+                <Plus size={11} /> Perf
+              </button>
+              <button
+                type="button"
+                className="diagram-expand-btn"
+                onClick={() => {
+                  const next: SegWallRow = {
+                    id: createId('sw'),
+                    swCode: 'SW1',
+                    lengthFt: 8,
+                    heightFt: 9,
+                  };
+                  updateGridLine(activeGl.id, (g) => ({ ...g, segWalls: [...g.segWalls, next] }));
+                }}
+                title="Add Segmented shear wall"
+              >
+                <Plus size={11} /> Seg
+              </button>
+              {levelGridLines.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className="diagram-expand-btn"
+                    title="Previous grid line ([)"
+                    onClick={() => {
+                      const idx = levelGridLines.findIndex((g) => g.id === activeGl.id);
+                      const prev = (idx - 1 + levelGridLines.length) % levelGridLines.length;
+                      setSelectedId(levelGridLines[prev].id);
+                    }}
+                  >
+                    <ArrowLeft size={11} /> Prev
+                  </button>
+                  <button
+                    type="button"
+                    className="diagram-expand-btn"
+                    title="Next grid line (])"
+                    onClick={() => {
+                      const idx = levelGridLines.findIndex((g) => g.id === activeGl.id);
+                      const next = (idx + 1) % levelGridLines.length;
+                      setSelectedId(levelGridLines[next].id);
+                    }}
+                  >
+                    Next <ArrowRight size={11} />
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="panel-body">
             {/* Live Grid Line Plan (Left) + Elevation Schematic (Right) */}
             <div className="diagram-grid">
-              <GridPlanDiagram
-                levelName={activeLevel}
-                levelGridLines={levelGridLines}
-                activeGridId={activeGl.id}
-                buildingLengthFt={state.wind.lengthFt}
-                buildingWidthFt={state.wind.widthFt}
-                onSelectGrid={(id) => setSelectedId(id)}
-              />
-              <GridWallDiagram
-                gridLine={activeGl}
-                result={activeResult}
-                highlightedWallKey={hoveredWallKey}
-                onSelectWall={(key) => {
-                  setHoveredWallKey(key);
-                  document.getElementById(`wall-card-${key}`)?.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'center',
-                  });
-                }}
-              />
+              <div style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className="diagram-expand-btn"
+                  style={{ position: 'absolute', top: 6, right: 8, zIndex: 2 }}
+                  onClick={() => setExpandedDiagram('plan')}
+                  title="Expand grid plan preview"
+                >
+                  <Maximize2 size={11} /> Expand
+                </button>
+                <GridPlanDiagram
+                  levelName={activeLevel}
+                  levelGridLines={levelGridLines}
+                  activeGridId={activeGl.id}
+                  buildingLengthFt={state.wind.lengthFt}
+                  buildingWidthFt={state.wind.widthFt}
+                  onSelectGrid={(id) => setSelectedId(id)}
+                />
+              </div>
+              <div style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className="diagram-expand-btn"
+                  style={{ position: 'absolute', top: 6, right: 8, zIndex: 2 }}
+                  onClick={() => setExpandedDiagram('elevation')}
+                  title="Expand elevation schematic"
+                >
+                  <Maximize2 size={11} /> Expand
+                </button>
+                <GridWallDiagram
+                  gridLine={activeGl}
+                  result={activeResult}
+                  highlightedWallKey={hoveredWallKey}
+                  onSelectWall={(key) => {
+                    setHoveredWallKey(key);
+                    document.getElementById(`wall-card-${key}`)?.scrollIntoView({
+                      behavior: 'smooth',
+                      block: 'center',
+                    });
+                  }}
+                />
+              </div>
             </div>
 
             {/* KPI Status Strip */}
@@ -786,122 +924,151 @@ export function ShearWallsView({
               </div>
             </div>
 
-            {/* Demand Inputs */}
-            <div className="grid-2">
-              <div className="sheet-block">
-                <h4>Wind Tributary Area</h4>
-                <div className="grid-4" style={{ marginTop: 8 }}>
-                  <div className="field-group">
-                    <label className="field-label">Height 1 (ft)</label>
-                    <input
-                      type="number"
-                      className="text-input mono"
-                      value={activeGl.windHeight1Ft}
-                      onChange={(e) =>
-                        updateGridLine(activeGl.id, (g) => ({
-                          ...g,
-                          windHeight1Ft: Number(e.target.value) || 0,
-                        }))
-                      }
-                    />
+            {/* Collapsible Demand / Tributary Inputs */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button
+                type="button"
+                className="sheet-block"
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  cursor: 'pointer',
+                  padding: '8px 12px',
+                  fontSize: '0.8rem',
+                  width: '100%',
+                  textAlign: 'left',
+                }}
+                onClick={() => setShowTribInputs((v) => !v)}
+              >
+                <span>
+                  <strong>Tributary Inputs:</strong>{' '}
+                  <span className="mono" style={{ color: 'var(--ink-secondary)' }}>
+                    Wind {activeGl.windHeight1Ft}′ × {activeGl.windWidth1Ft}′ = {fmt(activeResult.windAreaSqFt, 0)} ft² · Seis Trib {activeGl.seismicTribWidthFt ?? activeGl.windWidth1Ft}′ / {activeGl.totalBuildingWidthFt}′
+                  </span>
+                </span>
+                <span style={{ color: 'var(--accent-sky)', fontWeight: 600, fontSize: '0.74rem' }}>
+                  {showTribInputs ? 'Hide ▲' : 'Edit ▼'}
+                </span>
+              </button>
+              {showTribInputs && (
+                <div className="grid-2">
+                  <div className="sheet-block">
+                    <h4>Wind Tributary Area</h4>
+                    <div className="grid-4" style={{ marginTop: 8 }}>
+                      <div className="field-group">
+                        <label className="field-label">Height 1 (ft)</label>
+                        <input
+                          type="number"
+                          className="text-input mono"
+                          value={activeGl.windHeight1Ft}
+                          onChange={(e) =>
+                            updateGridLine(activeGl.id, (g) => ({
+                              ...g,
+                              windHeight1Ft: Number(e.target.value) || 0,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label className="field-label">Width 1 (ft)</label>
+                        <input
+                          type="number"
+                          className="text-input mono"
+                          value={activeGl.windWidth1Ft}
+                          onChange={(e) =>
+                            updateGridLine(activeGl.id, (g) => ({
+                              ...g,
+                              windWidth1Ft: Number(e.target.value) || 0,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label className="field-label">Height 2 (ft)</label>
+                        <input
+                          type="number"
+                          className="text-input mono"
+                          value={activeGl.windHeight2Ft}
+                          onChange={(e) =>
+                            updateGridLine(activeGl.id, (g) => ({
+                              ...g,
+                              windHeight2Ft: Number(e.target.value) || 0,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label className="field-label">Width 2 (ft)</label>
+                        <input
+                          type="number"
+                          className="text-input mono"
+                          value={activeGl.windWidth2Ft}
+                          onChange={(e) =>
+                            updateGridLine(activeGl.id, (g) => ({
+                              ...g,
+                              windWidth2Ft: Number(e.target.value) || 0,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className="field-group">
-                    <label className="field-label">Width 1 (ft)</label>
-                    <input
-                      type="number"
-                      className="text-input mono"
-                      value={activeGl.windWidth1Ft}
-                      onChange={(e) =>
-                        updateGridLine(activeGl.id, (g) => ({
-                          ...g,
-                          windWidth1Ft: Number(e.target.value) || 0,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="field-group">
-                    <label className="field-label">Height 2 (ft)</label>
-                    <input
-                      type="number"
-                      className="text-input mono"
-                      value={activeGl.windHeight2Ft}
-                      onChange={(e) =>
-                        updateGridLine(activeGl.id, (g) => ({
-                          ...g,
-                          windHeight2Ft: Number(e.target.value) || 0,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="field-group">
-                    <label className="field-label">Width 2 (ft)</label>
-                    <input
-                      type="number"
-                      className="text-input mono"
-                      value={activeGl.windWidth2Ft}
-                      onChange={(e) =>
-                        updateGridLine(activeGl.id, (g) => ({
-                          ...g,
-                          windWidth2Ft: Number(e.target.value) || 0,
-                        }))
-                      }
-                    />
-                  </div>
-                </div>
-              </div>
 
-              <div className="sheet-block">
-                <h4>Seismic Force Proportion</h4>
-                <div className="grid-3" style={{ marginTop: 8 }}>
-                  <div className="field-group">
-                    <label className="field-label">Story Level</label>
-                    <select
-                      className="select-input"
-                      value={activeGl.story}
-                      onChange={(e) =>
-                        updateGridLine(activeGl.id, (g) => ({
-                          ...g,
-                          story: e.target.value as StoryLevel,
-                        }))
-                      }
-                    >
-                      {STORY_LEVEL_OPTIONS.map((st) => (
-                        <option key={st} value={st}>{st}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="field-group">
-                    <label className="field-label">Total Bldg Width (ft)</label>
-                    <input
-                      type="number"
-                      className="text-input mono"
-                      value={activeGl.totalBuildingWidthFt}
-                      onChange={(e) =>
-                        updateGridLine(activeGl.id, (g) => ({
-                          ...g,
-                          totalBuildingWidthFt: Number(e.target.value) || 0,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="field-group">
-                    <label className="field-label">Trib Width (ft)</label>
-                    <input
-                      type="number"
-                      className="text-input mono"
-                      placeholder={String(activeGl.windWidth1Ft)}
-                      value={activeGl.seismicTribWidthFt ?? activeGl.windWidth1Ft}
-                      onChange={(e) =>
-                        updateGridLine(activeGl.id, (g) => ({
-                          ...g,
-                          seismicTribWidthFt:
-                            e.target.value === '' ? null : Number(e.target.value) || 0,
-                        }))
-                      }
-                    />
+                  <div className="sheet-block">
+                    <h4>Seismic Force Proportion</h4>
+                    <div className="grid-3" style={{ marginTop: 8 }}>
+                      <div className="field-group">
+                        <label className="field-label">Story Level</label>
+                        <select
+                          className="select-input"
+                          value={activeGl.story}
+                          onChange={(e) =>
+                            updateGridLine(activeGl.id, (g) => ({
+                              ...g,
+                              story: e.target.value as StoryLevel,
+                            }))
+                          }
+                        >
+                          {STORY_LEVEL_OPTIONS.map((st) => (
+                            <option key={st} value={st}>{st}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="field-group">
+                        <label className="field-label">Total Bldg Width (ft)</label>
+                        <input
+                          type="number"
+                          className="text-input mono"
+                          value={activeGl.totalBuildingWidthFt}
+                          onChange={(e) =>
+                            updateGridLine(activeGl.id, (g) => ({
+                              ...g,
+                              totalBuildingWidthFt: Number(e.target.value) || 0,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label className="field-label">Trib Width (ft)</label>
+                        <input
+                          type="number"
+                          className="text-input mono"
+                          placeholder={String(activeGl.windWidth1Ft)}
+                          value={activeGl.seismicTribWidthFt ?? activeGl.windWidth1Ft}
+                          onChange={(e) =>
+                            updateGridLine(activeGl.id, (g) => ({
+                              ...g,
+                              seismicTribWidthFt:
+                                e.target.value === '' ? null : Number(e.target.value) || 0,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Shear Walls (Perforated & Segmented on the same grid line) */}
@@ -1933,6 +2100,64 @@ export function ShearWallsView({
           </button>
         )}
       </div>
+
+      {expandedDiagram && activeGl && activeResult && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label={expandedDiagram === 'plan' ? 'Expanded grid plan' : 'Expanded elevation schematic'}
+          onClick={() => setExpandedDiagram(null)}
+        >
+          <div
+            className="modal-card"
+            style={{ maxWidth: 980, width: '95vw' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>
+                {expandedDiagram === 'plan'
+                  ? `Grid Line Plan — ${activeLevel}`
+                  : `Wall Elevation — ${activeGl.name} (${activeGl.story})`}
+              </h3>
+              <button
+                type="button"
+                className="btn btn-danger-ghost btn-sm"
+                onClick={() => setExpandedDiagram(null)}
+              >
+                <X size={16} /> Close
+              </button>
+            </div>
+            {expandedDiagram === 'plan' ? (
+              <GridPlanDiagram
+                levelName={activeLevel}
+                levelGridLines={levelGridLines}
+                activeGridId={activeGl.id}
+                buildingLengthFt={state.wind.lengthFt}
+                buildingWidthFt={state.wind.widthFt}
+                onSelectGrid={(id) => {
+                  setSelectedId(id);
+                  setExpandedDiagram(null);
+                }}
+              />
+            ) : (
+              <GridWallDiagram
+                gridLine={activeGl}
+                result={activeResult}
+                highlightedWallKey={hoveredWallKey}
+                onSelectWall={(key) => {
+                  setHoveredWallKey(key);
+                  setExpandedDiagram(null);
+                  document.getElementById(`wall-card-${key}`)?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center',
+                  });
+                }}
+              />
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

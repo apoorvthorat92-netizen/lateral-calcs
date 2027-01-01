@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  CheckCircle2,
   Compass,
   FileDown,
   FilePlus2,
@@ -9,8 +11,11 @@ import {
   Layers,
   LogOut,
   Menu,
+  Moon,
   Save,
+  Search,
   ShieldCheck,
+  Sun,
   Table2,
   Trash2,
   Undo2,
@@ -50,6 +55,7 @@ type TabKey = 'setup' | 'loads' | 'walls' | 'diaphragm' | 'capacities' | 'export
 type StateUpdater = LateralProjectState | ((prev: LateralProjectState) => LateralProjectState);
 
 const MAX_UNDO = 25;
+const THEME_KEY = 'lateral-calcs-theme-v1';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('setup');
@@ -58,12 +64,30 @@ export function App() {
   const [lastSavedAt, setLastSavedAt] = useState<string>(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   );
-  const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string; allowUndo?: boolean } | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
   const [showRecentsModal, setShowRecentsModal] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState('');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return window.localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [recents, setRecents] = useState<RecentProjectEntry[]>(() => loadRecentProjects());
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   const setState = useCallback((updater: StateUpdater) => {
     setStateRaw((prev) => {
@@ -91,6 +115,16 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowPalette((prev) => !prev);
+        setPaletteQuery('');
+        return;
+      }
+      if (e.key === 'Escape' && showPalette) {
+        setShowPalette(false);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const isField =
         target &&
@@ -105,11 +139,11 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [history.length, handleUndo]);
+  }, [history.length, handleUndo, showPalette]);
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3500);
+    const t = window.setTimeout(() => setToast(null), 4200);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -369,28 +403,34 @@ export function App() {
                 <span>Save</span>
               </button>
             </div>
-            <a
-              href="/logout"
-              id="btn-sign-out"
-              className="sidebar-action-btn"
-              style={{ textDecoration: 'none' }}
-              title="Sign out of this workspace"
-            >
-              <LogOut size={15} />
-              <span>Sign Out</span>
-            </a>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className="sidebar-action-btn"
+                style={{ flex: 1 }}
+                onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              >
+                {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+                <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+              </button>
+              <a
+                href="/logout"
+                id="btn-sign-out"
+                className="sidebar-action-btn"
+                style={{ textDecoration: 'none', flex: 1 }}
+                title="Sign out of this workspace"
+              >
+                <LogOut size={14} />
+                <span>Sign Out</span>
+              </a>
+            </div>
           </div>
         </div>
       </aside>
 
       <div className="app-workspace">
         <main className="app-main">
-          {toast && (
-            <div role="status" className={`workspace-toast ${toast.kind}`}>
-              {toast.text}
-            </div>
-          )}
-
           <div className="top-util-bar no-print">
             <div className="criteria-inline-pills" aria-label="Design criteria">
               <span className="criteria-pill" style={{ color: '#0369a1', borderColor: '#bae6fd', background: '#f0f9ff' }}>
@@ -402,18 +442,88 @@ export function App() {
                 Saved {lastSavedAt}
               </span>
             </div>
-            <button
-              type="button"
-              id="btn-undo"
-              className="btn btn-secondary btn-sm"
-              disabled={history.length === 0}
-              onClick={handleUndo}
-              title="Undo last change (Ctrl+Z)"
-            >
-              <Undo2 size={13} />
-              Undo{history.length > 0 ? ` (${history.length})` : ''}
-            </button>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setShowPalette(true);
+                  setPaletteQuery('');
+                }}
+                title="Quick Jump (Ctrl+K)"
+              >
+                <Search size={13} />
+                <span>Jump</span>
+                <kbd style={{ fontSize: '0.65rem', opacity: 0.7, fontFamily: 'var(--font-mono)' }}>⌘K</kbd>
+              </button>
+              <button
+                type="button"
+                id="btn-undo"
+                className="btn btn-secondary btn-sm"
+                disabled={history.length === 0}
+                onClick={handleUndo}
+                title="Undo last change (Ctrl+Z)"
+              >
+                <Undo2 size={13} />
+                Undo{history.length > 0 ? ` (${history.length})` : ''}
+              </button>
+            </div>
           </div>
+
+          <div className="workflow-steps no-print" aria-label="Workflow progress">
+            {(
+              [
+                { key: 'setup' as TabKey, label: '1. Setup', done: Boolean(state.project.name || state.project.projectNumber), warn: false },
+                { key: 'loads' as TabKey, label: '2. Loads', done: windResult.designPressurePsf > 0, warn: false },
+                {
+                  key: 'walls' as TabKey,
+                  label: failingGridCount > 0 ? `3. Grids (${failingGridCount} FAIL)` : '3. Grids',
+                  done: state.gridLines.length > 0 && failingGridCount === 0,
+                  warn: failingGridCount > 0,
+                },
+                { key: 'diaphragm' as TabKey, label: '4. Diaphragm', done: state.gridLines.length > 0, warn: false },
+                { key: 'export' as TabKey, label: 'Export', done: state.gridLines.length > 0 && failingGridCount === 0, warn: false },
+              ] as const
+            ).map((step) => (
+              <button
+                key={step.key}
+                type="button"
+                className={`workflow-step-btn ${activeTab === step.key ? 'active' : step.warn ? 'warn' : step.done ? 'done' : ''}`}
+                onClick={() => goTab(step.key)}
+              >
+                {step.warn ? <AlertTriangle size={12} /> : step.done ? <CheckCircle2 size={12} /> : null}
+                <span>{step.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {toast && (
+            <div className="toast-dock no-print" role="status">
+              <div className={`workspace-toast toast-floating ${toast.kind}`}>
+                <span>{toast.text}</span>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {(toast.allowUndo || history.length > 0) && toast.kind === 'ok' && toast.text !== 'Undid last change' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                      onClick={handleUndo}
+                    >
+                      Undo
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Dismiss notification"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 2 }}
+                    onClick={() => setToast(null)}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {activeTab === 'setup' && (
             <ProjectSetupView
@@ -592,6 +702,78 @@ export function App() {
                   </div>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPalette && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick jump palette"
+          onClick={() => setShowPalette(false)}
+        >
+          <div
+            className="modal-card"
+            style={{ maxWidth: 480, padding: 14, gap: 10 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
+              <Search size={15} style={{ color: 'var(--ink-muted)' }} />
+              <input
+                autoFocus
+                className="text-input"
+                style={{ border: 'none', boxShadow: 'none', padding: '4px 2px' }}
+                placeholder="Jump to tab, grid line, or action…"
+                value={paletteQuery}
+                onChange={(e) => setPaletteQuery(e.target.value)}
+              />
+              <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => setShowPalette(false)}>
+                <X size={14} />
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 300, overflowY: 'auto' }}>
+              {(() => {
+                const q = paletteQuery.trim().toLowerCase();
+                const items: Array<{ label: string; sub: string; run: () => void }> = [
+                  { label: '1. Project Setup', sub: 'Tab', run: () => goTab('setup') },
+                  { label: '2. Wind & Seismic', sub: 'Tab', run: () => goTab('loads') },
+                  { label: '3. Shear Walls & HDUE', sub: 'Tab', run: () => goTab('walls') },
+                  { label: '4. Diaphragm & Chords', sub: 'Tab', run: () => goTab('diaphragm') },
+                  { label: '5. Shear Capacities', sub: 'Tab', run: () => goTab('capacities') },
+                  { label: 'Export Preview & Schedules', sub: 'Tab', run: () => goTab('export') },
+                  { label: 'New Project', sub: 'Action', run: () => setShowNewModal(true) },
+                  { label: 'Recent Projects', sub: 'Action', run: () => { setRecents(loadRecentProjects()); setShowRecentsModal(true); } },
+                  { label: theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', sub: 'Theme', run: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) },
+                  ...state.gridLines.map((gl) => ({
+                    label: gl.name,
+                    sub: gl.story,
+                    run: () => goTab('walls'),
+                  })),
+                ];
+                const filtered = q
+                  ? items.filter((i) => i.label.toLowerCase().includes(q) || i.sub.toLowerCase().includes(q))
+                  : items;
+                if (filtered.length === 0) {
+                  return <div className="field-hint" style={{ padding: 8 }}>No matches for "{paletteQuery}".</div>;
+                }
+                return filtered.map((item, idx) => (
+                  <button
+                    key={`${item.label}-${idx}`}
+                    type="button"
+                    className="palette-item"
+                    onClick={() => {
+                      item.run();
+                      setShowPalette(false);
+                    }}
+                  >
+                    <strong>{item.label}</strong>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>{item.sub}</span>
+                  </button>
+                ));
+              })()}
             </div>
           </div>
         </div>

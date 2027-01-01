@@ -542,7 +542,21 @@ export function GridPlanSetupView({
                             )}
                           </td>
                           <td className="num" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
-                            {st ? (Number.isFinite(st.dc) ? st.dc.toFixed(2) : '∞') : '—'}
+                            {st ? (
+                              <span
+                                className={
+                                  !Number.isFinite(st.dc) || st.dc > 1
+                                    ? 'dc-cell-fail'
+                                    : st.dc >= 0.85
+                                      ? 'dc-cell-warn'
+                                      : 'dc-cell-ok'
+                                }
+                              >
+                                {Number.isFinite(st.dc) ? st.dc.toFixed(2) : '∞'}
+                              </span>
+                            ) : (
+                              '—'
+                            )}
                           </td>
                           <td style={{ fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap', color: st && st.tie !== 'None' ? '#c2410c' : 'var(--ink-muted)' }}>
                             {st ? st.tie : '—'}
@@ -664,7 +678,21 @@ export function GridPlanSetupView({
                             )}
                           </td>
                           <td className="num" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
-                            {st ? (Number.isFinite(st.dc) ? st.dc.toFixed(2) : '∞') : '—'}
+                            {st ? (
+                              <span
+                                className={
+                                  !Number.isFinite(st.dc) || st.dc > 1
+                                    ? 'dc-cell-fail'
+                                    : st.dc >= 0.85
+                                      ? 'dc-cell-warn'
+                                      : 'dc-cell-ok'
+                                }
+                              >
+                                {Number.isFinite(st.dc) ? st.dc.toFixed(2) : '∞'}
+                              </span>
+                            ) : (
+                              '—'
+                            )}
                           </td>
                           <td style={{ fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap', color: st && st.tie !== 'None' ? '#c2410c' : 'var(--ink-muted)' }}>
                             {st ? st.tie : '—'}

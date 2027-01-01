@@ -44,6 +44,7 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
   );
   const [autoSelectSw, setAutoSelectSw] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [dragOverLevel, setDragOverLevel] = useState<StoryLevel | null>(null);
 
   const fileInputRefs = useRef<Partial<Record<StoryLevel, HTMLInputElement | null>>>({});
 
@@ -189,14 +190,27 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
             return (
               <div
                 key={lvl}
-                className="sheet-block"
+                className={`sheet-block ${dragOverLevel === lvl ? 'drop-active' : ''}`}
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 6,
                   borderColor: p && previewLevel === lvl ? '#0284c7' : undefined,
-                  background: p ? '#f0f9ff' : 'var(--surface-subtle)',
+                  background: p ? 'var(--accent-soft)' : 'var(--surface-subtle)',
                   cursor: p ? 'pointer' : undefined,
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverLevel(lvl);
+                }}
+                onDragLeave={() => {
+                  if (dragOverLevel === lvl) setDragOverLevel(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOverLevel(null);
+                  const f = e.dataTransfer.files?.[0];
+                  void handleUpload(lvl, f);
                 }}
                 onClick={() => {
                   if (p) setPreviewLevel(lvl);

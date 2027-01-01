@@ -1097,7 +1097,212 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 
 @media print {
   .no-print { display: none !important; }
-  body { background: #fff; }
+  body { background: #fff !important; color: #0f172a !important; }
   .app-main { max-width: 100%; padding: 0; }
-  .print-sheet { border: none; box-shadow: none; padding: 0; }
+  .print-sheet { border: none; box-shadow: none; padding: 0; background: #fff !important; color: #0f172a !important; }
+}
+
+/* Optional dark mode (UI only; print/PDF remains strictly light) */
+:root[data-theme="dark"] {
+  --bg: #0b1120;
+  --sidebar-bg: #060a14;
+  --surface: #111827;
+  --surface-subtle: #162033;
+  --surface-inset: #1e293b;
+  --ink: #f1f5f9;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+  --border: #253247;
+  --border-strong: #364966;
+  --accent: #38bdf8;
+  --accent-hover: #7dd3fc;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --danger: #fca5a5;
+  --danger-bg: rgba(185, 28, 28, 0.18);
+  --danger-border: rgba(248, 113, 113, 0.35);
+  --warn: #fcd34d;
+  --warn-bg: rgba(180, 83, 9, 0.2);
+  --warn-border: rgba(251, 191, 36, 0.35);
+  --ok: #86efac;
+  --ok-bg: rgba(21, 128, 61, 0.2);
+  --ok-border: rgba(74, 222, 128, 0.35);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+:root[data-theme="dark"] .sticky-grid-strip {
+  background: rgba(17, 24, 39, 0.94);
+}
+:root[data-theme="dark"] .text-input,
+:root[data-theme="dark"] .select-input,
+:root[data-theme="dark"] .compact-input,
+:root[data-theme="dark"] .compact-select {
+  background: var(--surface-inset);
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+:root[data-theme="dark"] .btn-primary {
+  background: #0284c7;
+  color: #fff;
+}
+:root[data-theme="dark"] .btn-primary:hover {
+  background: #0369a1;
+}
+
+/* Floating non-shifting toast notifications */
+.toast-dock {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  max-width: min(440px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast-floating {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+  animation: toastSlideIn 160ms ease-out;
+}
+@keyframes toastSlideIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Inline workflow progress strip */
+.workflow-steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.workflow-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.workflow-step-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+.workflow-step-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-sky);
+  color: var(--accent-sky);
+}
+.workflow-step-btn.done {
+  color: var(--ok);
+}
+.workflow-step-btn.warn {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* Grid line filter chips */
+.filter-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.filter-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.filter-chip.active {
+  background: var(--accent-sky);
+  border-color: var(--accent-sky);
+  color: #fff;
+}
+
+/* Quick Jump palette items */
+.palette-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.83rem;
+  text-align: left;
+  cursor: pointer;
+}
+.palette-item:hover,
+.palette-item:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+/* Soft heatmap D/C cells in Grid Plan Setup */
+.dc-cell-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.dc-cell-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.dc-cell-fail {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+/* Expand button on diagram headers */
+.diagram-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 0.68rem;
+  font-weight: 600;
+  gap: 4px;
+  cursor: pointer;
+}
+.diagram-expand-btn:hover {
+  border-color: var(--accent-sky);
+  color: var(--accent-sky);
+}
+
+/* Drag-and-drop highlight */
+.drop-active {
+  border: 2px dashed var(--accent-sky) !important;
+  background: rgba(2, 132, 199, 0.08) !important;
 }
