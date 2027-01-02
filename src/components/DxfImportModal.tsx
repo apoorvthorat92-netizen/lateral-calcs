@@ -32,15 +32,11 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
   const [interiorWallLayer, setInteriorWallLayer] = useState<string>(
     savedPreset.interiorWallLayer ?? 'S-nonbearing'
   );
-  const [unitOverride, setUnitOverride] = useState<'auto' | DxfUnit>('auto');
   const [defaultWallHeightFt, setDefaultWallHeightFt] = useState<number>(
     savedPreset.defaultWallHeightFt ?? 9
   );
   const [matchToleranceFt, setMatchToleranceFt] = useState<number>(
     savedPreset.matchToleranceFt ?? 0.75
-  );
-  const [importMode, setImportMode] = useState<'SEG' | 'PERF_AUTO'>(
-    savedPreset.importMode ?? 'SEG'
   );
   const [autoSelectSw, setAutoSelectSw] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -91,7 +87,8 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
     for (const lvl of LEVELS) {
       const p = filesByLevel[lvl];
       if (!p) continue;
-      const unit: DxfUnit = unitOverride === 'auto' ? (p.detectedUnit ?? 'ft') : unitOverride;
+      // Plans are always feet/inches; auto-detect ft vs in from DXF header (default ft)
+      const unit: DxfUnit = p.detectedUnit === 'in' ? 'in' : 'ft';
       out[lvl] = analyzeDxfFloorPlan(p, {
         gridLayer,
         wallLayer,
@@ -102,13 +99,11 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
       });
     }
     return out;
-  }, [filesByLevel, gridLayer, wallLayer, interiorWallLayer, unitOverride, matchToleranceFt]);
+  }, [filesByLevel, gridLayer, wallLayer, interiorWallLayer, matchToleranceFt]);
 
   const uploadedLevels = LEVELS.filter((lvl) => Boolean(analyzedByLevel[lvl]));
   const activePlan =
     analyzedByLevel[previewLevel] ?? (uploadedLevels.length > 0 ? analyzedByLevel[uploadedLevels[0]] : undefined);
-  const activeParsed =
-    filesByLevel[previewLevel] ?? (uploadedLevels.length > 0 ? filesByLevel[uploadedLevels[0]] : undefined);
 
   const handleDownloadSample = () => {
     const content = generateSampleDxfString();
@@ -129,12 +124,12 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
       interiorWallLayer,
       defaultWallHeightFt: Math.max(4, defaultWallHeightFt || 9),
       matchToleranceFt: Math.max(0.1, matchToleranceFt || 0.75),
-      importMode,
+      importMode: 'PERF_AUTO',
     });
     const result = buildAutoDesignedState(state, analyzedByLevel, {
       defaultWallHeightFt: Math.max(4, defaultWallHeightFt || 9),
       autoSelectSw,
-      importMode,
+      importMode: 'PERF_AUTO',
     });
     onApply(result);
   };
@@ -326,23 +321,9 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
             )}
           </div>
         </div>
-        <div className="grid-4">
+        <div className="grid-2">
           <div className="field-group">
-            <label className="field-label">Units</label>
-            <select
-              className="select-input"
-              value={unitOverride}
-              onChange={(e) => setUnitOverride(e.target.value as 'auto' | DxfUnit)}
-            >
-              <option value="auto">Auto{activeParsed?.detectedUnit ? ` (${activeParsed.detectedUnit})` : ' (ft)'}</option>
-              <option value="ft">Feet (ft)</option>
-              <option value="in">Inches (in)</option>
-              <option value="mm">Millimeters (mm)</option>
-              <option value="m">Meters (m)</option>
-            </select>
-          </div>
-          <div className="field-group">
-            <label className="field-label">Default Wall Height (ft)</label>
+            <label className="field-label">Floor-to-Floor Wall Height (ft)</label>
             <input
               type="number"
               className="text-input mono"
@@ -363,18 +344,6 @@ export function DxfImportModal({ state, onClose, onApply }: DxfImportModalProps)
               value={matchToleranceFt}
               onChange={(e) => setMatchToleranceFt(Number(e.target.value) || 0.75)}
             />
-          </div>
-          <div className="field-group">
-            <label className="field-label">Wall Import Mode</label>
-            <select
-              className="select-input"
-              value={importMode}
-              onChange={(e) => setImportMode(e.target.value as 'SEG' | 'PERF_AUTO')}
-              title="Auto-Perforated groups multiple gapped piers on a grid line into a single Perforated Shear Wall (P1)"
-            >
-              <option value="SEG">Segmented (S1, S2…)</option>
-              <option value="PERF_AUTO">Auto-Perforated (P1)</option>
-            </select>
           </div>
         </div>
 

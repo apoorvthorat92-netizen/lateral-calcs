@@ -885,49 +885,47 @@ export function buildAutoDesignedState(
       const tAbove = aboveTensionByTag.get(ax.label.toUpperCase()) ?? 0;
 
       const sortedWalls = [...ax.wallsFt].sort((a, b) => a.startFt - b.startFt);
-      const usePerf =
-        opts.importMode === 'PERF_AUTO' &&
+      const effectiveMode = opts.importMode ?? 'PERF_AUTO';
+      const canUsePerf =
+        effectiveMode === 'PERF_AUTO' &&
         sortedWalls.length >= 2 &&
         sortedWalls[sortedWalls.length - 1].endFt - sortedWalls[0].startFt >
           sortedWalls.reduce((s, w) => s + w.lengthFt, 0) + 0.5;
 
-      const segWalls: SegWallRow[] = usePerf
-        ? []
-        : sortedWalls.map((w) => ({
-            id: createId('sw'),
-            swCode: 'SW1',
-            lengthFt: Number(w.lengthFt.toFixed(2)),
-            heightFt: opts.defaultWallHeightFt,
-            tensionAboveLb: tAbove > 0 ? Math.round(tAbove) : 0,
-            offsetFromGridFt: w.offsetFromGridFt > 0.75 ? Number(w.offsetFromGridFt.toFixed(2)) : undefined,
-            isInterior: w.isInterior || undefined,
-          }));
+      const makeSegWalls = (code: ShearWallCode): SegWallRow[] =>
+        sortedWalls.map((w) => ({
+          id: createId('sw'),
+          swCode: code,
+          lengthFt: Number(w.lengthFt.toFixed(2)),
+          heightFt: opts.defaultWallHeightFt,
+          tensionAboveLb: tAbove > 0 ? Math.round(tAbove) : 0,
+          offsetFromGridFt: w.offsetFromGridFt > 0.75 ? Number(w.offsetFromGridFt.toFixed(2)) : undefined,
+          isInterior: w.isInterior || undefined,
+        }));
 
-      const perfWalls = usePerf
-        ? [
-            {
-              id: createId('pw'),
-              swCode: 'SW1' as ShearWallCode,
-              perfLengthFt: Number(
-                (sortedWalls[sortedWalls.length - 1].endFt - sortedWalls[0].startFt).toFixed(2)
-              ),
-              fullHeightLengthFt: Number(
-                sortedWalls.reduce((s, w) => s + w.lengthFt, 0).toFixed(2)
-              ),
-              shortestSegFt: Number(
-                Math.min(...sortedWalls.map((w) => w.lengthFt)).toFixed(2)
-              ),
-              wallHeightFt: opts.defaultWallHeightFt,
-              openingHeightFt: Number(Math.min(opts.defaultWallHeightFt - 1, 6.67).toFixed(2)),
-              tensionAboveLb: tAbove > 0 ? Math.round(tAbove) : 0,
-              offsetFromGridFt: (() => {
-                const mx = Math.max(...sortedWalls.map((w) => w.offsetFromGridFt));
-                return mx > 0.75 ? Number(mx.toFixed(2)) : undefined;
-              })(),
-              isInterior: sortedWalls.every((w) => w.isInterior) ? true : undefined,
-            },
-          ]
-        : [];
+      const makePerfWalls = (code: ShearWallCode) => [
+        {
+          id: createId('pw'),
+          swCode: code,
+          perfLengthFt: Number(
+            (sortedWalls[sortedWalls.length - 1].endFt - sortedWalls[0].startFt).toFixed(2)
+          ),
+          fullHeightLengthFt: Number(
+            sortedWalls.reduce((s, w) => s + w.lengthFt, 0).toFixed(2)
+          ),
+          shortestSegFt: Number(
+            Math.min(...sortedWalls.map((w) => w.lengthFt)).toFixed(2)
+          ),
+          wallHeightFt: opts.defaultWallHeightFt,
+          openingHeightFt: Number(Math.min(opts.defaultWallHeightFt - 1, 6.67).toFixed(2)),
+          tensionAboveLb: tAbove > 0 ? Math.round(tAbove) : 0,
+          offsetFromGridFt: (() => {
+            const mx = Math.max(...sortedWalls.map((w) => w.offsetFromGridFt));
+            return mx > 0.75 ? Number(mx.toFixed(2)) : undefined;
+          })(),
+          isInterior: sortedWalls.every((w) => w.isInterior) ? true : undefined,
+        },
+      ];
 
       const allInterior =
         sortedWalls.length > 0 && sortedWalls.every((w) => w.isInterior);
@@ -935,7 +933,7 @@ export function buildAutoDesignedState(
       let gl: GridLineItem = {
         id: createId('gl'),
         name: `GRID ${ax.label.toUpperCase()}`,
-        method: usePerf ? 'PERF' : 'SEG',
+        method: canUsePerf ? 'PERF' : 'SEG',
         story: lvl,
         windHeight1Ft: opts.defaultWallHeightFt,
         windWidth1Ft: Number(ax.tributaryWidthFt.toFixed(2)),
@@ -943,43 +941,61 @@ export function buildAutoDesignedState(
         windWidth2Ft: 0,
         totalBuildingWidthFt: Number(totalSpanFt.toFixed(2)) || 40,
         seismicTribWidthFt: Number(ax.tributaryWidthFt.toFixed(2)),
-        perfWalls,
-        segWalls,
+        perfWalls: canUsePerf ? makePerfWalls('SW1') : [],
+        segWalls: canUsePerf ? [] : makeSegWalls('SW1'),
         tieType: 'Hold Down',
         overturningSource: 'Governing',
         isInterior: allInterior ? true : undefined,
       };
 
-      if (opts.autoSelectSw && (segWalls.length > 0 || perfWalls.length > 0)) {
+      if (opts.autoSelectSw && sortedWalls.length > 0) {
         const candidates: ShearWallCode[] = ['SW1', 'SW2', 'SW3', 'SW4', 'SW5'];
-        let chosen: ShearWallCode = 'SW5';
-        for (const code of candidates) {
-          const trial: GridLineItem = {
-            ...gl,
-            perfWalls: gl.perfWalls.map((pw) => ({ ...pw, swCode: code })),
-            segWalls: gl.segWalls.map((sw) => ({ ...sw, swCode: code })),
-          };
-          const r = calcGridLine(
-            trial,
-            windRes.designPressurePsf,
-            seisRes,
-            caps,
-            prevState.seismic.sds,
-            prevState.seismic.sdc,
-            prevState.project.sdpwsEdition,
-            prevState.project.asceEdition,
-            prevState.project.buildingCode
-          );
-          if (r.windPass && r.seismicPass) {
-            chosen = code;
-            break;
+        const tryFindPassing = (trialBase: GridLineItem): { found: boolean; chosen: ShearWallCode } => {
+          for (const code of candidates) {
+            const trial: GridLineItem = {
+              ...trialBase,
+              perfWalls: trialBase.perfWalls.map((pw) => ({ ...pw, swCode: code })),
+              segWalls: trialBase.segWalls.map((sw) => ({ ...sw, swCode: code })),
+            };
+            const r = calcGridLine(
+              trial,
+              windRes.designPressurePsf,
+              seisRes,
+              caps,
+              prevState.seismic.sds,
+              prevState.seismic.sdc,
+              prevState.project.sdpwsEdition,
+              prevState.project.asceEdition,
+              prevState.project.buildingCode
+            );
+            if (r.windPass && r.seismicPass) {
+              return { found: true, chosen: code };
+            }
           }
-        }
-        gl = {
-          ...gl,
-          perfWalls: gl.perfWalls.map((pw) => ({ ...pw, swCode: chosen })),
-          segWalls: gl.segWalls.map((sw) => ({ ...sw, swCode: chosen })),
+          return { found: false, chosen: 'SW5' };
         };
+
+        const firstTry = tryFindPassing(gl);
+        if (firstTry.found || !canUsePerf) {
+          gl = {
+            ...gl,
+            perfWalls: gl.perfWalls.map((pw) => ({ ...pw, swCode: firstTry.chosen })),
+            segWalls: gl.segWalls.map((sw) => ({ ...sw, swCode: firstTry.chosen })),
+          };
+        } else {
+          // Perforated failed even at SW5 — auto-convert to Segmented walls and re-select SW code
+          const segBase: GridLineItem = {
+            ...gl,
+            method: 'SEG',
+            perfWalls: [],
+            segWalls: makeSegWalls('SW1'),
+          };
+          const segTry = tryFindPassing(segBase);
+          gl = {
+            ...segBase,
+            segWalls: segBase.segWalls.map((sw) => ({ ...sw, swCode: segTry.chosen })),
+          };
+        }
       }
 
       const finalRes = calcGridLine(
