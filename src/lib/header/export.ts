@@ -294,14 +294,17 @@ function drawHeaderSchematicPdf(
   const totalW = openW + (kingBlockW + trimBlockW) * 2;
   const x0 = x + (width - totalW) / 2;
 
-  const topPlateY = y + 34;
-  const topPlateH = 6;
-  const hdrY = topPlateY + topPlateH + 10;
-  const hdrH = 26;
+  const topPlateY = y + 36;
+  const topPlateH = 5.5;
+  const crippleH = 9;
+  const hdrY = topPlateY + topPlateH + crippleH;
+  const hdrH = 24;
   const openY = hdrY + hdrH;
-  const openH = Math.max(48, Math.min(72, height - 102));
-  const botPlateY = openY + openH;
   const botPlateH = 5.5;
+  const legendAreaH = 24;
+  const botPlateYLimit = y + height - legendAreaH - 6;
+  const openH = Math.max(36, Math.min(68, botPlateYLimit - botPlateH - openY));
+  const botPlateY = openY + openH;
 
   const leftKingX = x0;
   const leftTrimX = x0 + kingBlockW;
@@ -388,8 +391,15 @@ function drawHeaderSchematicPdf(
   doc.setTextColor(15, 23, 42);
   doc.text(`SPAN = ${spanFt}'-0"`, openX + openW / 2, topPlateY - 10.5, { align: 'center' });
 
-  // Legend
-  const ly = y + height - 10;
+  // Legend bar with subtle divider so it never touches the bottom plate
+  const legendTopY = y + height - 21;
+  doc.setFillColor(248, 250, 252);
+  doc.rect(x + 0.5, legendTopY, width - 1, 20.5, 'F');
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.5);
+  doc.line(x, legendTopY, x + width, legendTopY);
+
+  const ly = y + height - 8;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7);
   doc.setFillColor(203, 213, 225);
