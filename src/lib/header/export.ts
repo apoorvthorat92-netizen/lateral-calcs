@@ -543,13 +543,9 @@ export function downloadFullReportPdf(state: ProjectState): void {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.8);
     doc.setTextColor(220, 232, 240);
-    doc.text(
-      isEngineered
-        ? 'US Single-Family, Timber Framed (CO) - NDS-2018 ASD Preliminary Sizing'
-        : 'US Single-Family, Timber Framed (CO) - Exact Table Lookup (header_table.csv)',
-      margin + 12,
-      77
-    );
+    if (isEngineered) {
+      doc.text('NDS-2018 ASD Preliminary Sizing', margin + 12, 77);
+    }
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
@@ -584,7 +580,7 @@ export function downloadFullReportPdf(state: ProjectState): void {
         [
           { content: `Designer:\n${state.project.designer || '-'}` },
           { content: `Address:\n${state.project.address || '-'}` },
-          { content: `Data Version:\n${HEADER_DATASET.meta.version}` },
+          { content: `Header Mark:\n${item.mark}`, styles: { fontStyle: 'bold' } },
         ],
       ],
       columnStyles: {
@@ -636,7 +632,7 @@ export function downloadFullReportPdf(state: ProjectState): void {
           'RO - 1.5" bottom plate',
         ],
         ['Roof Snow Condition', snowTypeLabel, 'Selected per header'],
-        ['Applied Roof Snow Load (S)', `${item.roof_snow} psf`, isEngineered ? 'NDS-2018 ASD mode' : 'header_table.csv'],
+        ['Applied Roof Snow Load (S)', `${item.roof_snow} psf`, isEngineered ? 'NDS-2018 ASD mode' : 'Prescriptive schedule'],
         ['Roof Live Load (Lr)', '20 psf (non-concurrent with S)', 'ASCE 7 ASD 2.4.1'],
         [
           'Wind Exposure Category',
@@ -848,13 +844,14 @@ export function downloadFullReportPdf(state: ProjectState): void {
     }
 
     // Section 3: Header Framing Elevation schematic
-    const schematicY = boxTop + boxHeight + 14;
-    const schematicH = 148;
+    const schematicY = boxTop + boxHeight + 16;
+    const sigTop = pageHeight - 74;
+    const maxSchematicH = Math.max(120, Math.min(168, sigTop - 32 - schematicY));
     drawHeaderSchematicPdf(doc, {
       x: margin,
       y: schematicY,
       width: contentWidth,
-      height: schematicH,
+      height: maxSchematicH,
       mark: item.mark,
       spanFt: item.span_ft,
       openingHeightIn: item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN,
@@ -865,52 +862,7 @@ export function downloadFullReportPdf(state: ProjectState): void {
       isEng: res.kind === 'ENGINEERING_REQUIRED' || res.kind === 'ENGINEERED_EXCEEDED',
     });
 
-    // Section 4: Design Criteria (wrapped strictly inside contentWidth)
-    const critY = schematicY + schematicH + 14;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.2);
-    doc.setTextColor(30, 77, 107);
-    doc.text('4. DESIGN CRITERIA & NOTES', margin, critY);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.8);
-    doc.setTextColor(45, 55, 68);
-    let cy = critY + 13;
-    const critMaxY = pageHeight - 108;
-
-    const noteLines: string[] = [
-      ...DESIGN_CRITERIA.map((c) => `- ${c}`),
-      '- Roof live load Lr = 20 psf checked non-concurrent with snow load S (ASCE 7 ASD 2.4.1).',
-    ];
-    if (isEngineered) {
-      noteLines.push(
-        '- Preliminary NDS sizing: verify manufacturer ICC-ES values and obtain licensed PE stamp.'
-      );
-    }
-    if (res.kind === 'ENGINEERED_OK' && res.exposureDWarning) {
-      noteLines.push(
-        '- WARNING: Exposure D is not in prescriptive IRC Table R602.7.5; PE wind check required.'
-      );
-    }
-    if (res.kind === 'ENGINEERED_OK' && res.loads.beamStabilityWarning) {
-      noteLines.push(
-        `- LATERAL SUPPORT (NDS 3.3.3): d/b = ${res.loads.depthToWidthRatio.toFixed(2)} (> 4.0); brace compression edge.`
-      );
-    }
-    if (item.note) {
-      noteLines.push(`Opening Note: ${item.note}`);
-    }
-
-    for (const n of noteLines) {
-      if (cy > critMaxY) break;
-      const isWarn = n.startsWith('- WARNING:') || n.startsWith('- LATERAL SUPPORT');
-      doc.setFont('helvetica', isWarn ? 'bold' : 'normal');
-      doc.setTextColor(isWarn ? 180 : 45, isWarn ? 35 : 55, isWarn ? 24 : 68);
-      cy = writeWrapped(n, margin + 4, cy, contentWidth - 8, 10.5);
-    }
-
     // Signature lines (clean balanced geometry inside margin..pageWidth-margin)
-    const sigTop = pageHeight - 74;
     doc.setDrawColor(180, 184, 192);
     doc.setLineWidth(0.7);
     doc.line(margin, sigTop - 16, pageWidth - margin, sigTop - 16);
@@ -935,11 +887,7 @@ export function downloadFullReportPdf(state: ProjectState): void {
     // Footer
     doc.setFontSize(7.1);
     doc.setTextColor(120, 130, 142);
-    doc.text(
-      `Project: ${projectDisplayLabel(state)}  |  ${HEADER_DATASET.meta.version}`,
-      margin,
-      pageHeight - 38
-    );
+    doc.text(`Project: ${projectDisplayLabel(state)}`, margin, pageHeight - 38);
     doc.text(`Page ${pageNum} of ${totalPages}`, pageWidth - margin, pageHeight - 38, {
       align: 'right',
     });
