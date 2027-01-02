@@ -9,6 +9,8 @@ interface GridWallDiagramProps {
   highlightedWallKey?: string | null;
   highlightedField?: WallHighlightField | null;
   onSelectWall?: (wallKey: string) => void;
+  onEditWallField?: (wallKey: string, field: WallHighlightField, value: number) => void;
+  onFocusField?: (wallKey: string | null, field: WallHighlightField | null) => void;
 }
 
 interface DrawableWall {
@@ -34,6 +36,8 @@ export function GridWallDiagram({
   highlightedWallKey,
   highlightedField,
   onSelectWall,
+  onEditWallField,
+  onFocusField,
 }: GridWallDiagramProps) {
   const hdByKey = new Map<string, WallHoldDownResult>();
   for (const wh of result.wallHoldDowns) {
@@ -104,10 +108,10 @@ export function GridWallDiagram({
           : 'Elevation Schematic';
 
   const padL = 88;
-  const padR = 64;
+  const padR = 84;
   const padTop = 50;
-  const padBot = 60;
-  const drawH = 118;
+  const padBot = 74;
+  const drawH = 128;
   const H = padTop + drawH + padBot;
   const baseY = padTop + drawH;
 
@@ -420,41 +424,71 @@ export function GridWallDiagram({
                         strokeWidth="0.9"
                         strokeOpacity={hiOpenH ? 0.55 : 1}
                       />
-                      {hiOpenH && (
-                        <rect
-                          x={wall.x + leftW + openW / 2 - openPillW / 2}
-                          y={baseY - openPxH / 2 - 9}
-                          width={openPillW}
-                          height={18}
-                          rx="4"
-                          fill={Y_FILL}
-                          stroke={Y_STROKE}
-                          strokeWidth="1.2"
-                        />
-                      )}
-                      {openW >= 78 && (
-                        <text
-                          x={wall.x + leftW + openW / 2}
-                          y={baseY - openPxH / 2 + 3.5}
-                          fontSize="9.2"
-                          fontWeight={hiOpenH ? 800 : 600}
-                          fill={hiOpenH ? Y_INK : '#475569'}
-                          textAnchor="middle"
-                        >
-                          {wall.openLenFt.toFixed(1)}′ × {wall.openHFt.toFixed(1)}′
-                        </text>
-                      )}
-                      {openW >= 38 && openW < 78 && (
-                        <text
-                          x={wall.x + leftW + openW / 2}
-                          y={baseY - openPxH / 2 + 3.5}
-                          fontSize="8.2"
-                          fontWeight={hiOpenH ? 800 : 600}
-                          fill={hiOpenH ? Y_INK : '#475569'}
-                          textAnchor="middle"
-                        >
-                          {hiOpenH ? `H=${wall.openHFt.toFixed(1)}′` : 'Open'}
-                        </text>
+                      {onEditWallField && openW >= 46 ? (
+                        <g onClick={(e) => e.stopPropagation()}>
+                          <foreignObject
+                            x={wall.x + leftW + openW / 2 - (openW >= 88 ? 44 : 24)}
+                            y={baseY - openPxH / 2 - 11}
+                            width={openW >= 88 ? 88 : 48}
+                            height="22"
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, height: '100%', fontFamily: 'var(--font-mono)', fontSize: 9.5, color: '#334155', fontWeight: 600 }}>
+                              {openW >= 88 && <span>{wall.openLenFt.toFixed(0)}′×</span>}
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                aria-label={`${wall.label} opening height (ft)`}
+                                title="Opening H (ft)"
+                                className={`plan-inline-input ${hiOpenH ? 'active' : ''}`}
+                                style={{ width: 42, height: 20, fontSize: 10 }}
+                                value={wall.openHFt}
+                                onFocus={() => onFocusField?.(wall.key, 'openH')}
+                                onBlur={() => onFocusField?.(null, null)}
+                                onChange={(e) => onEditWallField(wall.key, 'openH', Math.max(0, Number(e.target.value) || 0))}
+                              />
+                            </div>
+                          </foreignObject>
+                        </g>
+                      ) : (
+                        <>
+                          {hiOpenH && (
+                            <rect
+                              x={wall.x + leftW + openW / 2 - openPillW / 2}
+                              y={baseY - openPxH / 2 - 9}
+                              width={openPillW}
+                              height={18}
+                              rx="4"
+                              fill={Y_FILL}
+                              stroke={Y_STROKE}
+                              strokeWidth="1.2"
+                            />
+                          )}
+                          {openW >= 78 && (
+                            <text
+                              x={wall.x + leftW + openW / 2}
+                              y={baseY - openPxH / 2 + 3.5}
+                              fontSize="9.2"
+                              fontWeight={hiOpenH ? 800 : 600}
+                              fill={hiOpenH ? Y_INK : '#475569'}
+                              textAnchor="middle"
+                            >
+                              {wall.openLenFt.toFixed(1)}′ × {wall.openHFt.toFixed(1)}′
+                            </text>
+                          )}
+                          {openW >= 38 && openW < 78 && (
+                            <text
+                              x={wall.x + leftW + openW / 2}
+                              y={baseY - openPxH / 2 + 3.5}
+                              fontSize="8.2"
+                              fontWeight={hiOpenH ? 800 : 600}
+                              fill={hiOpenH ? Y_INK : '#475569'}
+                              textAnchor="middle"
+                            >
+                              {hiOpenH ? `H=${wall.openHFt.toFixed(1)}′` : 'Open'}
+                            </text>
+                          )}
+                        </>
                       )}
                     </>
                   )}
@@ -542,28 +576,72 @@ export function GridWallDiagram({
                     stroke={hiTotal || hiFull ? Y_STROKE : '#64748b'}
                     strokeWidth={hiTotal || hiFull ? 2.2 : 1}
                   />
-                  {(hiTotal || hiFull) && (
-                    <rect
-                      x={wall.x + wall.pxW / 2 - lenPillW / 2}
-                      y={baseY + 28.5}
-                      width={lenPillW}
-                      height={16}
-                      rx="4"
-                      fill={Y_FILL}
-                      stroke={Y_STROKE}
-                      strokeWidth="1.2"
-                    />
+                  {onEditWallField ? (
+                    <g onClick={(e) => e.stopPropagation()}>
+                      <foreignObject
+                        x={wall.x + wall.pxW / 2 - 74}
+                        y={baseY + 32}
+                        width="148"
+                        height="24"
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3, height: '100%', fontFamily: 'var(--font-mono)', fontSize: 10, color: '#475569' }}>
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            aria-label={`${wall.label} total length (ft)`}
+                            title="Total Len (ft)"
+                            className={`plan-inline-input ${hiTotal ? 'active' : ''}`}
+                            style={{ width: 46, height: 22, fontSize: 10.5 }}
+                            value={wall.totalLenFt}
+                            onFocus={() => onFocusField?.(wall.key, 'totalLen')}
+                            onBlur={() => onFocusField?.(null, null)}
+                            onChange={(e) => onEditWallField(wall.key, 'totalLen', Math.max(0, Number(e.target.value) || 0))}
+                          />
+                          <span>(</span>
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            aria-label={`${wall.label} full-height length (ft)`}
+                            title="Full-Ht Len (ft)"
+                            className={`plan-inline-input ${hiFull ? 'active' : ''}`}
+                            style={{ width: 44, height: 22, fontSize: 10.5 }}
+                            value={wall.fullLenFt}
+                            onFocus={() => onFocusField?.(wall.key, 'fullLen')}
+                            onBlur={() => onFocusField?.(null, null)}
+                            onChange={(e) => onEditWallField(wall.key, 'fullLen', Math.max(0, Number(e.target.value) || 0))}
+                          />
+                          <span>f)</span>
+                        </div>
+                      </foreignObject>
+                    </g>
+                  ) : (
+                    <>
+                      {(hiTotal || hiFull) && (
+                        <rect
+                          x={wall.x + wall.pxW / 2 - lenPillW / 2}
+                          y={baseY + 28.5}
+                          width={lenPillW}
+                          height={16}
+                          rx="4"
+                          fill={Y_FILL}
+                          stroke={Y_STROKE}
+                          strokeWidth="1.2"
+                        />
+                      )}
+                      <text
+                        x={wall.x + wall.pxW / 2}
+                        y={baseY + 40}
+                        fontSize="9.2"
+                        fontWeight={hiTotal || hiFull ? 800 : 600}
+                        fill={hiTotal || hiFull ? Y_INK : '#334155'}
+                        textAnchor="middle"
+                      >
+                        {lenDimLabel}
+                      </text>
+                    </>
                   )}
-                  <text
-                    x={wall.x + wall.pxW / 2}
-                    y={baseY + 40}
-                    fontSize="9.2"
-                    fontWeight={hiTotal || hiFull ? 800 : 600}
-                    fill={hiTotal || hiFull ? Y_INK : '#334155'}
-                    textAnchor="middle"
-                  >
-                    {lenDimLabel}
-                  </text>
                 </g>
               );
             }
@@ -699,28 +777,55 @@ export function GridWallDiagram({
                   stroke={hiSegTotal ? Y_STROKE : '#64748b'}
                   strokeWidth={hiSegTotal ? 2.2 : 1}
                 />
-                {hiSegTotal && (
-                  <rect
-                    x={wall.x + wall.pxW / 2 - segPillW / 2}
-                    y={baseY + 28.5}
-                    width={segPillW}
-                    height={16}
-                    rx="4"
-                    fill={Y_FILL}
-                    stroke={Y_STROKE}
-                    strokeWidth="1.2"
-                  />
+                {onEditWallField ? (
+                  <g onClick={(e) => e.stopPropagation()}>
+                    <foreignObject
+                      x={wall.x + wall.pxW / 2 - 28}
+                      y={baseY + 32}
+                      width="56"
+                      height="24"
+                    >
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        aria-label={`${wall.label} length (ft)`}
+                        title="Length (ft)"
+                        className={`plan-inline-input ${hiSegTotal ? 'active' : ''}`}
+                        style={{ width: 52, height: 22, fontSize: 10.5 }}
+                        value={wall.totalLenFt}
+                        onFocus={() => onFocusField?.(wall.key, 'totalLen')}
+                        onBlur={() => onFocusField?.(null, null)}
+                        onChange={(e) => onEditWallField(wall.key, 'totalLen', Math.max(0, Number(e.target.value) || 0))}
+                      />
+                    </foreignObject>
+                  </g>
+                ) : (
+                  <>
+                    {hiSegTotal && (
+                      <rect
+                        x={wall.x + wall.pxW / 2 - segPillW / 2}
+                        y={baseY + 28.5}
+                        width={segPillW}
+                        height={16}
+                        rx="4"
+                        fill={Y_FILL}
+                        stroke={Y_STROKE}
+                        strokeWidth="1.2"
+                      />
+                    )}
+                    <text
+                      x={wall.x + wall.pxW / 2}
+                      y={baseY + 40}
+                      fontSize="9.2"
+                      fontWeight={hiSegTotal ? 800 : 600}
+                      fill={hiSegTotal ? Y_INK : '#334155'}
+                      textAnchor="middle"
+                    >
+                      {segLenLabel}
+                    </text>
+                  </>
                 )}
-                <text
-                  x={wall.x + wall.pxW / 2}
-                  y={baseY + 40}
-                  fontSize="9.2"
-                  fontWeight={hiSegTotal ? 800 : 600}
-                  fill={hiSegTotal ? Y_INK : '#334155'}
-                  textAnchor="middle"
-                >
-                  {segLenLabel}
-                </text>
               </g>
             );
           })}
@@ -752,15 +857,43 @@ export function GridWallDiagram({
                 stroke="#475569"
                 strokeWidth="1.2"
               />
-              <text
-                x={lastWall.x + lastWall.pxW + 31}
-                y={baseY - lastWall.pxH / 2 + 4}
-                fontSize="10.2"
-                fontWeight="600"
-                fill="#334155"
-              >
-                {lastWall.wallHFt.toFixed(1)}′
-              </text>
+              {onEditWallField ? (
+                <g onClick={(e) => e.stopPropagation()}>
+                  <foreignObject
+                    x={lastWall.x + lastWall.pxW + 28}
+                    y={baseY - lastWall.pxH / 2 - 12}
+                    width="52"
+                    height="24"
+                  >
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="4"
+                      aria-label="Wall height (ft)"
+                      title="Wall Height (ft) — applies to all matching walls on this grid"
+                      className={`plan-inline-input ${highlightedField === 'wallH' ? 'active' : ''}`}
+                      style={{ width: 48, height: 22, fontSize: 10.5 }}
+                      value={lastWall.wallHFt}
+                      onFocus={() => onFocusField?.(lastWall.key, 'wallH')}
+                      onBlur={() => onFocusField?.(null, null)}
+                      onChange={(e) => {
+                        const val = Math.max(0, Number(e.target.value) || 0);
+                        drawableWalls.forEach((dw) => onEditWallField(dw.key, 'wallH', val));
+                      }}
+                    />
+                  </foreignObject>
+                </g>
+              ) : (
+                <text
+                  x={lastWall.x + lastWall.pxW + 31}
+                  y={baseY - lastWall.pxH / 2 + 4}
+                  fontSize="10.2"
+                  fontWeight="600"
+                  fill="#334155"
+                >
+                  {lastWall.wallHFt.toFixed(1)}′
+                </text>
+              )}
             </>
           )}
 

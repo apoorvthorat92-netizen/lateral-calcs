@@ -2035,3 +2035,37 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
     position: static;
   }
 }
+
+/* Prevent floating Expand button from overlapping diagram header text */
+.has-expand-btn .diagram-head {
+  padding-right: 84px;
+}
+
+/* Wide side-by-side Shear Wall Elevation (left, sticky) + Wall Cards (right) */
+.wall-design-split {
+  display: grid;
+  grid-template-columns: minmax(520px, 1.25fr) minmax(380px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.wall-design-sticky {
+  position: sticky;
+  top: 66px;
+}
+.wall-design-split .grid-svg {
+  max-height: 460px;
+}
+.wall-cards-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+@media (max-width: 1240px) {
+  .wall-design-split {
+    grid-template-columns: 1fr;
+  }
+  .wall-design-sticky {
+    position: static;
+  }
+}

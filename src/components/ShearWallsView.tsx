@@ -186,6 +186,40 @@ export function ShearWallsView({
     }));
   };
 
+  const handleEditWallField = (
+    wallKey: string,
+    field: WallHighlightField,
+    value: number
+  ) => {
+    if (!activeGl) return;
+    if (wallKey.startsWith('perf-')) {
+      const id = wallKey.slice(5);
+      updateGridLine(activeGl.id, (g) => ({
+        ...g,
+        perfWalls: g.perfWalls.map((w) => {
+          if (w.id !== id) return w;
+          if (field === 'totalLen') return { ...w, perfLengthFt: value };
+          if (field === 'fullLen') return { ...w, fullHeightLengthFt: value };
+          if (field === 'minPier') return { ...w, shortestSegFt: value };
+          if (field === 'wallH') return { ...w, wallHeightFt: value };
+          if (field === 'openH') return { ...w, openingHeightFt: value };
+          return w;
+        }),
+      }));
+    } else if (wallKey.startsWith('seg-')) {
+      const id = wallKey.slice(4);
+      updateGridLine(activeGl.id, (g) => ({
+        ...g,
+        segWalls: g.segWalls.map((w) => {
+          if (w.id !== id) return w;
+          if (field === 'totalLen') return { ...w, lengthFt: value };
+          if (field === 'wallH') return { ...w, heightFt: value };
+          return w;
+        }),
+      }));
+    }
+  };
+
   const addGridLine = (method: WallMethod) => {
     const newId = createId('gl');
     const usedTags = new Set(levelGridLines.map((g) => extractGridTag(g.name)));
@@ -441,7 +475,7 @@ export function ShearWallsView({
                 <input
                   type="search"
                   className="compact-input"
-                  style={{ width: 150, textAlign: 'left' }}
+                  style={{ width: 170, maxWidth: 'none', textAlign: 'left' }}
                   placeholder="Search grids…"
                   aria-label="Filter grid lines"
                   value={gridSearch}
@@ -784,9 +818,9 @@ export function ShearWallsView({
           </div>
 
           <div className="panel-body">
-            {/* Live Grid Line Plan (Left) + Elevation Schematic (Right) */}
+            {/* Live Grid Line Plan (Left) + Big Editable Elevation Schematic (Right) */}
             <div className="diagram-grid">
-              <div style={{ position: 'relative' }}>
+              <div className="has-expand-btn" style={{ position: 'relative' }}>
                 <button
                   type="button"
                   className="diagram-expand-btn"
@@ -805,7 +839,7 @@ export function ShearWallsView({
                   onSelectGrid={(id) => setSelectedId(id)}
                 />
               </div>
-              <div style={{ position: 'relative' }}>
+              <div className="has-expand-btn" style={{ position: 'relative' }}>
                 <button
                   type="button"
                   className="diagram-expand-btn"
@@ -820,6 +854,11 @@ export function ShearWallsView({
                   result={activeResult}
                   highlightedWallKey={hoveredWallKey}
                   highlightedField={highlightedField}
+                  onEditWallField={handleEditWallField}
+                  onFocusField={(key, field) => {
+                    setHoveredWallKey(key);
+                    setHighlightedField(field);
+                  }}
                   onSelectWall={(key) => {
                     setHoveredWallKey(key);
                     document.getElementById(`wall-card-${key}`)?.scrollIntoView({
@@ -2183,6 +2222,11 @@ export function ShearWallsView({
                 result={activeResult}
                 highlightedWallKey={hoveredWallKey}
                 highlightedField={highlightedField}
+                onEditWallField={handleEditWallField}
+                onFocusField={(key, field) => {
+                  setHoveredWallKey(key);
+                  setHighlightedField(field);
+                }}
                 onSelectWall={(key) => {
                   setHoveredWallKey(key);
                   setExpandedDiagram(null);
