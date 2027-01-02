@@ -45,6 +45,8 @@ export interface ProjectInfo {
   buildingCode: BuildingCodeEdition;
   asceEdition: AsceEdition;
   sdpwsEdition: SdpwsEdition;
+  heatedSnowPsf?: number;
+  unheatedSnowPsf?: number;
 }
 
 export interface WindInputs {

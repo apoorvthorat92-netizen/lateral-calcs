@@ -150,6 +150,8 @@ export function App() {
 
   useEffect(() => {
     const snappedSnow = Math.min(150, Math.max(0, Math.round(state.seismic.baseSnowPsf / 10) * 10));
+    const heatedSnow = state.project.heatedSnowPsf ?? snappedSnow;
+    const unheatedSnow = state.project.unheatedSnowPsf ?? snappedSnow;
     setHeaderState((prev) => ({
       ...prev,
       project: {
@@ -159,8 +161,8 @@ export function App() {
         address: state.project.address,
         designer: state.project.designer,
         defaultExposure: state.wind.exposure,
-        heatedSnow: snappedSnow,
-        unheatedSnow: snappedSnow,
+        heatedSnow,
+        unheatedSnow,
       },
     }));
   }, [
@@ -168,6 +170,8 @@ export function App() {
     state.project.name,
     state.project.address,
     state.project.designer,
+    state.project.heatedSnowPsf,
+    state.project.unheatedSnowPsf,
     state.wind.exposure,
     state.seismic.baseSnowPsf,
   ]);

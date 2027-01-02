@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, FileUp, Shield } from 'lucide-react';
+import { BookOpen, FileUp, Shield, Snowflake } from 'lucide-react';
 import { DxfImportModal } from './DxfImportModal';
 import {
   ASCE_LABELS,
@@ -7,6 +7,7 @@ import {
   SDPWS_LABELS,
   STORY_OPTIONS,
 } from '../lib/constants';
+import { ALL_SNOW_OPTIONS } from '../lib/header/constants';
 import type {
   BuildingCodeEdition,
   LateralProjectState,
@@ -209,6 +210,89 @@ export function ProjectSetupView({
               <div style={{ display: 'flex', gap: 8, paddingBottom: 4 }}>
                 <span className="data-version-tag">{ASCE_LABELS[project.asceEdition].label}</span>
                 <span className="data-version-tag">{SDPWS_LABELS[project.sdpwsEdition].label}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="divider" />
+
+          {/* 3. Snow Loads (shared across Lateral & Header modules) */}
+          <div>
+            <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Snowflake size={16} /> 3. Snow Loads
+            </h3>
+            <div className="grid-3" style={{ maxWidth: 720 }}>
+              <div className="field-group">
+                <label htmlFor="setup-ground-snow" className="field-label">
+                  Ground Snow (p<sub>g</sub>, psf)
+                </label>
+                <input
+                  id="setup-ground-snow"
+                  type="number"
+                  min={0}
+                  step={5}
+                  className="text-input mono"
+                  value={state.seismic.baseSnowPsf}
+                  onChange={(e) => {
+                    const nextGround = Math.max(0, Number(e.target.value) || 0);
+                    onChange((p) => ({
+                      ...p,
+                      seismic: { ...p.seismic, baseSnowPsf: nextGround },
+                    }));
+                  }}
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="setup-heated-snow" className="field-label">
+                  Heated Roof Snow (psf)
+                </label>
+                <select
+                  id="setup-heated-snow"
+                  className="select-input mono"
+                  value={
+                    project.heatedSnowPsf ??
+                    Math.min(150, Math.max(0, Math.round(state.seismic.baseSnowPsf / 10) * 10))
+                  }
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    onChange((p) => ({
+                      ...p,
+                      project: { ...p.project, heatedSnowPsf: val },
+                    }));
+                  }}
+                >
+                  {ALL_SNOW_OPTIONS.map((v) => (
+                    <option key={v} value={v}>
+                      {v} psf
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field-group">
+                <label htmlFor="setup-unheated-snow" className="field-label">
+                  Unheated Roof Snow (psf)
+                </label>
+                <select
+                  id="setup-unheated-snow"
+                  className="select-input mono"
+                  value={
+                    project.unheatedSnowPsf ??
+                    Math.min(150, Math.max(0, Math.round(state.seismic.baseSnowPsf / 10) * 10))
+                  }
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    onChange((p) => ({
+                      ...p,
+                      project: { ...p.project, unheatedSnowPsf: val },
+                    }));
+                  }}
+                >
+                  {ALL_SNOW_OPTIONS.map((v) => (
+                    <option key={v} value={v}>
+                      {v} psf
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
