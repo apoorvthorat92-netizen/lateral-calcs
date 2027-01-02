@@ -694,6 +694,13 @@ export function App() {
             <CalculatorView
               project={headerState.project}
               items={headerState.items}
+              allowedLevels={
+                state.seismic.stories === 'Three Stories'
+                  ? ['First Story', 'Second Story', 'Third Story']
+                  : state.seismic.stories === 'Two Stories'
+                    ? ['First Story', 'Second Story']
+                    : ['First Story']
+              }
               spanFt={headerSpanFt}
               snowType={headerSnowType}
               suggestedMark={nextSuggestedMark(headerState.items)}

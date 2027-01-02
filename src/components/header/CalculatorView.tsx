@@ -29,10 +29,12 @@ import {
 import { downloadFullReportPdf, downloadScheduleCsv, downloadSchedulePdf } from '../../lib/header/export';
 import { sortItemsByLevel } from '../../lib/header/storage';
 import type { ProjectInfo, ProjectState, ScheduleItem, SnowType } from '../../lib/header/types';
+import { HeaderDiagram } from './HeaderDiagram';
 
 interface CalculatorViewProps {
   project: ProjectInfo;
   items: ScheduleItem[];
+  allowedLevels?: string[];
   spanFt: number;
   snowType: SnowType;
   suggestedMark: string;
@@ -47,9 +49,12 @@ interface CalculatorViewProps {
 
 type ReportFilter = 'ALL' | 'OK' | 'ENGINEERED' | 'ACTION';
 
+const DEFAULT_ALLOWED_LEVELS = ['First Story', 'Second Story', 'Third Story'];
+
 export function CalculatorView({
   project,
   items,
+  allowedLevels = DEFAULT_ALLOWED_LEVELS,
   spanFt,
   snowType,
   suggestedMark,
@@ -61,7 +66,7 @@ export function CalculatorView({
   onDeleteItem,
   onClearAll,
 }: CalculatorViewProps) {
-  const [level, setLevel] = useState('');
+  const [level, setLevel] = useState<string>(allowedLevels[0] ?? 'First Story');
   const [customMark, setCustomMark] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
@@ -79,16 +84,11 @@ export function CalculatorView({
   const activeSnow = snowType === 'heated' ? project.heatedSnow : project.unheatedSnow;
   const trimmerCutLengthIn = computeTrimmerCutLengthIn(openingHeightIn);
 
-  const usedLevels = useMemo(() => {
-    const set = new Set<string>();
-    for (const item of items) {
-      const lv = (item.level ?? '').trim();
-      if (lv) set.add(lv);
+  useEffect(() => {
+    if (!allowedLevels.includes(level)) {
+      setLevel(allowedLevels[0] ?? 'First Story');
     }
-    return Array.from(set).sort((a, b) =>
-      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
-    );
-  }, [items]);
+  }, [allowedLevels, level]);
 
   useEffect(() => {
     if (!addedToast) return;
@@ -237,20 +237,18 @@ export function CalculatorView({
                 <label htmlFor="calc-level" className="field-label">
                   Level
                 </label>
-                <input
+                <select
                   id="calc-level"
-                  type="text"
-                  list="level-suggestions"
-                  className="text-input"
+                  className="select-input"
                   value={level}
                   onChange={(e) => setLevel(e.target.value)}
-                  placeholder="e.g., Level 1"
-                />
-                <datalist id="level-suggestions">
-                  {usedLevels.map((lv) => (
-                    <option key={lv} value={lv} />
+                >
+                  {allowedLevels.map((lv) => (
+                    <option key={lv} value={lv}>
+                      {lv}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
 
               <div className="field-group" style={{ flex: 0.9 }}>
@@ -484,6 +482,17 @@ export function CalculatorView({
                     {result.description}
                   </div>
                 </div>
+
+                <HeaderDiagram
+                  mark={mark}
+                  spanFt={spanFt}
+                  openingHeightIn={openingHeightIn}
+                  trimmerCutIn={trimmerCutLengthIn}
+                  headerLabel={result.description}
+                  trimmers={result.trimmers}
+                  kingStuds={result.kingStuds}
+                  status="ok"
+                />
 
                 <div className="metrics-grid metrics-grid-2">
                   <div className="metric-box">

@@ -5,10 +5,12 @@ import {
   ASCE_LABELS,
   BUILDING_CODE_PRESETS,
   SDPWS_LABELS,
+  STORY_OPTIONS,
 } from '../lib/constants';
 import type {
   BuildingCodeEdition,
   LateralProjectState,
+  StoryCount,
 } from '../lib/types';
 import type { ScheduleItem } from '../lib/header/types';
 
@@ -159,13 +161,13 @@ export function ProjectSetupView({
 
           <div className="divider" />
 
-          {/* 2. Building Code */}
+          {/* 2. Building Code & Levels */}
           <div>
             <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <BookOpen size={16} /> 2. Building Code
+              <BookOpen size={16} /> 2. Building Code &amp; Levels
             </h3>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
-              <div className="field-group" style={{ minWidth: 260, maxWidth: 320 }}>
+              <div className="field-group" style={{ minWidth: 240, maxWidth: 300 }}>
                 <label htmlFor="code-bldg" className="field-label">
                   IBC / IRC Edition
                 </label>
@@ -190,6 +192,31 @@ export function ProjectSetupView({
                   {(Object.keys(BUILDING_CODE_PRESETS) as BuildingCodeEdition[]).map((k) => (
                     <option key={k} value={k}>
                       {BUILDING_CODE_PRESETS[k].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field-group" style={{ minWidth: 180, maxWidth: 220 }}>
+                <label htmlFor="setup-levels" className="field-label">
+                  Number of Levels
+                </label>
+                <select
+                  id="setup-levels"
+                  className="select-input"
+                  value={state.seismic.stories}
+                  onChange={(e) =>
+                    onChange((p) => ({
+                      ...p,
+                      seismic: {
+                        ...p.seismic,
+                        stories: e.target.value as StoryCount,
+                      },
+                    }))
+                  }
+                >
+                  {STORY_OPTIONS.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
                     </option>
                   ))}
                 </select>
