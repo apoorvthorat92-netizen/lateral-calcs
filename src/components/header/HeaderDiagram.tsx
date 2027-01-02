@@ -5,6 +5,8 @@ interface HeaderDiagramProps {
   spanFt: number;
   openingHeightIn: number;
   trimmerCutIn: number;
+  kingCutIn?: number;
+  floorToFloorFt?: number;
   headerLabel: string;
   trimmers: number | null;
   kingStuds: number | null;
@@ -16,6 +18,8 @@ export function HeaderDiagram({
   spanFt,
   openingHeightIn,
   trimmerCutIn,
+  kingCutIn,
+  floorToFloorFt,
   headerLabel,
   trimmers,
   kingStuds,
@@ -91,7 +95,7 @@ export function HeaderDiagram({
       >
         <span>Header Framing Elevation — {mark}</span>
         <span style={{ fontFamily: 'var(--font-mono)', color: '#64748b' }}>
-          Span {spanFt}′-0″ · RO {formatFeetInches(openingHeightIn)}
+          Span {spanFt}′-0″ · RO {formatFeetInches(openingHeightIn)}{floorToFloorFt ? ` · F2F ${floorToFloorFt}′-0″` : ''}
         </span>
       </div>
 
@@ -201,19 +205,19 @@ export function HeaderDiagram({
         </text>
 
         {/* Legend Labels at Bottom */}
-        <g fontSize="8.5" fontWeight="600">
-          <rect x={24} y={H - 18} width={10} height={8} fill="#cbd5e1" stroke="#334155" strokeWidth="0.8" />
-          <text x={38} y={H - 11} fill="#334155">
-            King Studs: {kingStuds ?? '—'} ea side
+        <g fontSize="8" fontWeight="600">
+          <rect x={14} y={H - 18} width={10} height={8} fill="#cbd5e1" stroke="#334155" strokeWidth="0.8" />
+          <text x={28} y={H - 11} fill="#334155">
+            Kings: {kingStuds ?? '—'} ea{kingCutIn ? ` (${formatFeetInches(kingCutIn)})` : ''}
           </text>
 
-          <rect x={155} y={H - 18} width={10} height={8} fill="#fde68a" stroke="#b45309" strokeWidth="0.8" />
-          <text x={169} y={H - 11} fill="#92400e">
-            Trimmers: {trimmers ?? '—'} ea side (cut {formatFeetInches(trimmerCutIn)})
+          <rect x={172} y={H - 18} width={10} height={8} fill="#fde68a" stroke="#b45309" strokeWidth="0.8" />
+          <text x={186} y={H - 11} fill="#92400e">
+            Trimmers: {trimmers ?? '—'} ea ({formatFeetInches(trimmerCutIn)})
           </text>
 
-          <rect x={356} y={H - 18} width={10} height={8} fill={hdrColor} stroke={hdrStroke} strokeWidth="0.8" />
-          <text x={370} y={H - 11} fill={hdrStroke}>
+          <rect x={358} y={H - 18} width={10} height={8} fill={hdrColor} stroke={hdrStroke} strokeWidth="0.8" />
+          <text x={372} y={H - 11} fill={hdrStroke}>
             Header
           </text>
         </g>

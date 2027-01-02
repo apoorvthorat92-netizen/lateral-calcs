@@ -78,6 +78,7 @@ export function CalculatorView({
   const [roofTribFt, setRoofTribFt] = useState<number>(project.defaultRoofTrib);
   const [floorTribFt, setFloorTribFt] = useState<number>(project.defaultFloorTrib);
   const [wallHeightFt, setWallHeightFt] = useState<number>(project.defaultWallHeightFt);
+  const [floorToFloorFt, setFloorToFloorFt] = useState<number>(9);
   const [openingHeightIn, setOpeningHeightIn] = useState<number>(DEFAULT_OPENING_HEIGHT_IN);
   const [addedToast, setAddedToast] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<ReportFilter>('ALL');
@@ -88,6 +89,7 @@ export function CalculatorView({
   const mark = customMark ?? suggestedMark;
   const activeSnow = snowType === 'heated' ? project.heatedSnow : project.unheatedSnow;
   const trimmerCutLengthIn = computeTrimmerCutLengthIn(openingHeightIn);
+  const kingStudCutLengthIn = Math.max(0, floorToFloorFt * 12 - 4.5); // Floor-to-floor minus 1.5" bottom + 3" double top plate
 
   useEffect(() => {
     if (!allowedLevels.includes(level)) {
@@ -135,7 +137,7 @@ export function CalculatorView({
   const headerDepthIn = activeHeaderDesc ? parseHeaderDepthIn(activeHeaderDesc) : null;
   const doubleTopPlateIn = 3; // 2x bottom plate already accounted for in RO; double top plate = 3"
   const availableHeaderSpaceIn =
-    wallHeightFt > 0 ? wallHeightFt * 12 - openingHeightIn - doubleTopPlateIn : null;
+    floorToFloorFt > 0 ? floorToFloorFt * 12 - openingHeightIn - doubleTopPlateIn : null;
   const headerShortByIn =
     headerDepthIn !== null && availableHeaderSpaceIn !== null
       ? headerDepthIn - availableHeaderSpaceIn
@@ -331,7 +333,7 @@ export function CalculatorView({
               </div>
             </div>
 
-            <div className="modal-grid">
+            <div className="setup-grid-3">
               <div className="field-group">
                 <label htmlFor="calc-span" className="field-label">
                   Header Span (ft)
@@ -364,6 +366,24 @@ export function CalculatorView({
                   {OPENING_HEIGHT_OPTIONS.map((opt) => (
                     <option key={opt.valueIn} value={opt.valueIn}>
                       {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field-group">
+                <label htmlFor="calc-f2f" className="field-label">
+                  Floor-to-Floor (ft)
+                </label>
+                <select
+                  id="calc-f2f"
+                  className="select-input mono select-lg"
+                  value={floorToFloorFt}
+                  onChange={(e) => setFloorToFloorFt(Number.parseInt(e.target.value, 10))}
+                >
+                  {[8, 9, 10, 11, 12, 14, 16, 18, 20].map((v) => (
+                    <option key={v} value={v}>
+                      {v} ft
                     </option>
                   ))}
                 </select>
@@ -551,11 +571,11 @@ export function CalculatorView({
                   >
                     <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                     <span>
-                      Header does NOT fit in {wallHeightFt}′-0″ wall! A {headerDepthIn.toFixed(1)}″ deep header
+                      Header does NOT fit in {floorToFloorFt}′-0″ floor-to-floor wall! A {headerDepthIn.toFixed(1)}″ deep header
                       plus {formatFeetInches(openingHeightIn)} RO and 3″ double top plate requires{' '}
                       {formatFeetInches(openingHeightIn + headerDepthIn + doubleTopPlateIn)} — only{' '}
                       {availableHeaderSpaceIn.toFixed(1)}″ available above opening (short by{' '}
-                      {headerShortByIn.toFixed(1)}″). Reduce RO, increase wall height, or use a shallower header / flush beam.
+                      {headerShortByIn.toFixed(1)}″). Reduce RO, increase floor-to-floor height, or use a shallower header / flush beam.
                     </span>
                   </div>
                 )}
@@ -565,6 +585,8 @@ export function CalculatorView({
                   spanFt={spanFt}
                   openingHeightIn={openingHeightIn}
                   trimmerCutIn={trimmerCutLengthIn}
+                  kingCutIn={kingStudCutLengthIn}
+                  floorToFloorFt={floorToFloorFt}
                   headerLabel={result.description}
                   trimmers={result.trimmers}
                   kingStuds={result.kingStuds}
@@ -586,6 +608,9 @@ export function CalculatorView({
                     <div className="metric-label">King Studs (ea side)</div>
                     <div className="metric-value" id="result-kings">
                       {result.kingStuds}
+                    </div>
+                    <div className="metric-sub">
+                      Cut: {formatFeetInches(kingStudCutLengthIn)}
                     </div>
                   </div>
                 </div>
