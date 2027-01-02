@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Copy,
-  FileDown,
-  FileSpreadsheet,
   Flame,
   HelpCircle,
   Plus,
@@ -26,9 +24,8 @@ import {
   formatFeetInches,
   resolveHeader,
 } from '../../lib/header/engineered';
-import { downloadFullReportPdf, downloadScheduleCsv, downloadSchedulePdf } from '../../lib/header/export';
 import { nextSuggestedMark, sortItemsByLevel } from '../../lib/header/storage';
-import type { ProjectInfo, ProjectState, ScheduleItem, SnowType } from '../../lib/header/types';
+import type { ProjectInfo, ScheduleItem, SnowType } from '../../lib/header/types';
 import type { AnalyzedDxfPlan } from '../../lib/dxf';
 import type { StoryLevel } from '../../lib/types';
 import { HeaderDiagram } from './HeaderDiagram';
@@ -222,7 +219,6 @@ export function CalculatorView({
     );
   }, [evaluatedItems, statusFilter]);
 
-  const projectState: ProjectState = { project, items };
   const hasProjectLabel = project.projectNumber.trim() || project.name.trim();
 
   const cardStatusClass =
@@ -833,48 +829,19 @@ export function CalculatorView({
             </p>
           </div>
 
-          <div className="export-toolbar">
+          {items.length > 0 && (
             <button
               type="button"
-              id="btn-download-full-pdf"
-              className="btn btn-primary"
-              disabled={items.length === 0}
-              onClick={() => downloadFullReportPdf(projectState)}
+              className="btn btn-danger-ghost btn-sm"
+              onClick={() => {
+                if (window.confirm('Clear all headers from the report queue?')) {
+                  onClearAll();
+                }
+              }}
             >
-              <FileDown size={16} />
-              Download Full PDF ({items.length} {items.length === 1 ? 'Page' : 'Pages'})
+              Clear All
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={items.length === 0}
-              onClick={() => downloadSchedulePdf(projectState)}
-            >
-              Summary PDF
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={items.length === 0}
-              onClick={() => downloadScheduleCsv(projectState)}
-            >
-              <FileSpreadsheet size={15} />
-              CSV
-            </button>
-            {items.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-danger-ghost btn-sm"
-                onClick={() => {
-                  if (window.confirm('Clear all headers from the report queue?')) {
-                    onClearAll();
-                  }
-                }}
-              >
-                Clear All
-              </button>
-            )}
-          </div>
+          )}
         </div>
 
         {items.length > 0 && (
