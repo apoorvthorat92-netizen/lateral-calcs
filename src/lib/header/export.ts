@@ -246,15 +246,187 @@ export function downloadScheduleCsv(state: ProjectState): void {
   URL.revokeObjectURL(url);
 }
 
+/** Draws a crisp vector header framing elevation schematic on the PDF page */
+function drawHeaderSchematicPdf(
+  doc: jsPDF,
+  opts: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    mark: string;
+    spanFt: number;
+    openingHeightIn: number;
+    trimmerCutIn: number;
+    headerLabel: string;
+    trimmers: number | null;
+    kingStuds: number | null;
+    isEng: boolean;
+  }
+): void {
+  const { x, y, width, height, mark, spanFt, openingHeightIn, trimmerCutIn, headerLabel, trimmers, kingStuds, isEng } = opts;
+
+  // Card border & header bar
+  doc.setDrawColor(203, 213, 225);
+  doc.setFillColor(255, 255, 255);
+  doc.setLineWidth(0.7);
+  doc.roundedRect(x, y, width, height, 3, 3, 'FD');
+
+  doc.setFillColor(248, 250, 252);
+  doc.rect(x, y, width, 16, 'F');
+  doc.line(x, y + 16, x + width, y + 16);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(51, 65, 85);
+  doc.text(`3. HEADER FRAMING ELEVATION — ${mark}`, x + 8, y + 10.5);
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(7);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Span ${spanFt}'-0"  |  RO ${formatFeetInches(openingHeightIn)}`, x + width - 8, y + 10.5, { align: 'right' });
+
+  const kingCount = Math.max(0, Math.min(kingStuds ?? 1, 5));
+  const trimCount = Math.max(0, Math.min(trimmers ?? 1, 4));
+  const studW = 6.5;
+  const kingBlockW = Math.max(1, kingCount) * studW;
+  const trimBlockW = Math.max(1, trimCount) * studW;
+  const openW = Math.max(130, Math.min(260, 120 + spanFt * 7));
+  const totalW = openW + (kingBlockW + trimBlockW) * 2;
+  const x0 = x + (width - totalW) / 2;
+
+  const topPlateY = y + 34;
+  const topPlateH = 6;
+  const hdrY = topPlateY + topPlateH + 10;
+  const hdrH = 26;
+  const openY = hdrY + hdrH;
+  const openH = Math.max(48, Math.min(72, height - 102));
+  const botPlateY = openY + openH;
+  const botPlateH = 5.5;
+
+  const leftKingX = x0;
+  const leftTrimX = x0 + kingBlockW;
+  const openX = leftTrimX + trimBlockW;
+  const rightTrimX = openX + openW;
+  const rightKingX = rightTrimX + trimBlockW;
+
+  // Top & bottom plates
+  doc.setFillColor(226, 232, 240);
+  doc.setDrawColor(100, 116, 139);
+  doc.setLineWidth(0.7);
+  doc.rect(x0 - 14, topPlateY, totalW + 28, topPlateH, 'FD');
+  doc.rect(x0 - 14, botPlateY, totalW + 28, botPlateH, 'FD');
+
+  // Cripple studs
+  doc.setFillColor(241, 245, 249);
+  doc.setDrawColor(148, 163, 184);
+  doc.setLineWidth(0.5);
+  [0.2, 0.4, 0.6, 0.8].forEach((f) => {
+    doc.rect(openX + f * openW - 2.2, topPlateY + topPlateH, 4.4, hdrY - (topPlateY + topPlateH), 'FD');
+  });
+
+  // King studs
+  doc.setFillColor(203, 213, 225);
+  doc.setDrawColor(51, 65, 85);
+  doc.setLineWidth(0.6);
+  for (let i = 0; i < kingCount; i++) {
+    doc.rect(leftKingX + i * studW, topPlateY + topPlateH, studW - 0.8, botPlateY - (topPlateY + topPlateH), 'FD');
+    doc.rect(rightKingX + i * studW, topPlateY + topPlateH, studW - 0.8, botPlateY - (topPlateY + topPlateH), 'FD');
+  }
+
+  // Trimmers / jack studs
+  doc.setFillColor(253, 230, 138);
+  doc.setDrawColor(180, 83, 9);
+  doc.setLineWidth(0.6);
+  for (let i = 0; i < trimCount; i++) {
+    doc.rect(leftTrimX + i * studW, openY, studW - 0.8, openH, 'FD');
+    doc.rect(rightTrimX + i * studW, openY, studW - 0.8, openH, 'FD');
+  }
+
+  // Header beam
+  if (isEng) {
+    doc.setFillColor(254, 226, 226);
+    doc.setDrawColor(185, 28, 28);
+    doc.setTextColor(185, 28, 28);
+  } else {
+    doc.setFillColor(220, 252, 231);
+    doc.setDrawColor(21, 128, 61);
+    doc.setTextColor(21, 128, 61);
+  }
+  doc.setLineWidth(1.1);
+  doc.rect(leftTrimX, hdrY, openW + trimBlockW * 2, hdrH, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.text(headerLabel || 'ENGINEERED HEADER', openX + openW / 2, hdrY + hdrH / 2 + 3.2, { align: 'center' });
+
+  // Rough Opening
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(148, 163, 184);
+  doc.setLineWidth(0.7);
+  doc.rect(openX, openY, openW, openH, 'FD');
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.5);
+  doc.line(openX, openY, openX + openW, openY + openH);
+  doc.line(openX + openW, openY, openX, openY + openH);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(15, 23, 42);
+  doc.text('OPENING (RO)', openX + openW / 2, openY + openH / 2 - 2, { align: 'center' });
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`${spanFt}'-0" W x ${formatFeetInches(openingHeightIn)} H`, openX + openW / 2, openY + openH / 2 + 8, { align: 'center' });
+
+  // Span dimension line
+  doc.setDrawColor(15, 23, 42);
+  doc.setLineWidth(0.6);
+  doc.line(openX, topPlateY - 8, openX + openW, topPlateY - 8);
+  doc.line(openX, topPlateY - 12, openX, topPlateY - 4);
+  doc.line(openX + openW, topPlateY - 12, openX + openW, topPlateY - 4);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.2);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`SPAN = ${spanFt}'-0"`, openX + openW / 2, topPlateY - 10.5, { align: 'center' });
+
+  // Legend
+  const ly = y + height - 10;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setFillColor(203, 213, 225);
+  doc.setDrawColor(51, 65, 85);
+  doc.rect(x + 14, ly - 5.5, 8, 6, 'FD');
+  doc.setTextColor(51, 65, 85);
+  doc.text(`King Studs: ${kingStuds ?? '-'} ea side`, x + 26, ly);
+
+  doc.setFillColor(253, 230, 138);
+  doc.setDrawColor(180, 83, 9);
+  doc.rect(x + 138, ly - 5.5, 8, 6, 'FD');
+  doc.setTextColor(146, 64, 14);
+  doc.text(`Trimmers: ${trimmers ?? '-'} ea side (cut ${formatFeetInches(trimmerCutIn)})`, x + 150, ly);
+
+  if (isEng) {
+    doc.setFillColor(254, 226, 226);
+    doc.setDrawColor(185, 28, 28);
+    doc.setTextColor(185, 28, 28);
+  } else {
+    doc.setFillColor(220, 252, 231);
+    doc.setDrawColor(21, 128, 61);
+    doc.setTextColor(21, 128, 61);
+  }
+  doc.rect(x + 328, ly - 5.5, 8, 6, 'FD');
+  doc.text('Designed Header', x + 340, ly);
+}
+
 /**
- * Generates a full multi-page PDF report with ONE dedicated calculation sheet per header.
- * Supports both exact CSV lookup (0–70 psf) and NDS-2018 ASD engineered sizing (80–150 psf).
+ * Generates a full multi-page PDF report:
+ * - Page 1: Whole schedule table sorted level-wise
+ * - Pages 2..N: One dedicated sheet per header with schematic image, inputs, and result
  */
 export function downloadFullReportPdf(state: ProjectState): void {
   const dateStr = formatExportDate();
   const sortedItems = sortItemsByLevel(state.items);
-  const totalPages = sortedItems.length;
-  if (totalPages === 0) return;
+  if (sortedItems.length === 0) return;
+  const totalPages = 1 + sortedItems.length;
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -262,10 +434,68 @@ export function downloadFullReportPdf(state: ProjectState): void {
   const margin = 42;
   const contentWidth = pageWidth - margin * 2;
 
-  sortedItems.forEach((item, index) => {
-    if (index > 0) doc.addPage();
+  // PAGE 1: Whole Level-Wise Summary Schedule
+  doc.setDrawColor(185, 178, 164);
+  doc.setLineWidth(1);
+  doc.rect(28, 28, pageWidth - 56, pageHeight - 56);
 
-    const pageNum = index + 1;
+  doc.setFillColor(30, 77, 107);
+  doc.rect(margin, 42, contentWidth, 46, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(255, 255, 255);
+  doc.text('HEADER SCHEDULE — SUMMARY LIST', margin + 12, 62);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(220, 232, 240);
+  doc.text(projectDisplayLabel(state), margin + 12, 77);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text(`SHEET 1 OF ${totalPages}`, pageWidth - margin - 12, 62, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(220, 232, 240);
+  doc.text(`Date: ${dateStr}`, pageWidth - margin - 12, 77, { align: 'right' });
+
+  autoTable(doc, {
+    startY: 102,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 7.5 },
+    styles: { fontSize: 7.2, cellPadding: 4, textColor: [24, 33, 43], overflow: 'linebreak' },
+    head: [['Pg', 'Level', 'Mark', 'Qty', 'Span', 'RO', 'Trib (R/F)', 'Snow', 'Designed Header', 'Trim', 'Kings', 'Status']],
+    body: sortedItems.map((it, i) => {
+      const r = resolveHeader({
+        exposure: it.exposure,
+        span_ft: it.span_ft,
+        roof_trib_ft: it.roof_trib_ft,
+        floor_trib_ft: it.floor_trib_ft,
+        roof_snow: it.roof_snow,
+      });
+      const roIn = it.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN;
+      return [
+        String(i + 2),
+        it.level?.trim() || '—',
+        it.mark,
+        String(it.qty),
+        `${it.span_ft}'`,
+        formatFeetInches(roIn),
+        `${it.roof_trib_ft}' / ${it.floor_trib_ft}'`,
+        `${it.roof_snow} psf`,
+        r.kind === 'OK' || r.kind === 'ENGINEERED_OK' ? r.description : 'Eng. Req.',
+        r.kind === 'OK' || r.kind === 'ENGINEERED_OK' ? String(r.trimmers) : '—',
+        r.kind === 'NOT_FOUND' ? '—' : String(r.kingStuds),
+        r.kind === 'OK' ? 'OK' : r.kind === 'ENGINEERED_OK' ? 'NDS' : 'ENG',
+      ];
+    }),
+  });
+
+  // FOLLOWING PAGES: 1 page per header with Schematic, Inputs, and Result
+  sortedItems.forEach((item, index) => {
+    doc.addPage();
+
+    const pageNum = index + 2;
     const res = resolveHeader({
       exposure: item.exposure,
       span_ft: item.span_ft,
@@ -466,7 +696,7 @@ export function downloadFullReportPdf(state: ProjectState): void {
       doc.setFontSize(7.5);
       doc.setTextColor(71, 85, 105);
       doc.text(
-        res.kind === 'OK' ? `Excel source_row: ${res.sourceRow}` : '2-ply preferred for insulation',
+        res.kind === 'OK' ? '' : '2-ply preferred for insulation',
         pageWidth - margin - innerPad,
         boxTop + 19,
         { align: 'right' }
@@ -617,12 +847,30 @@ export function downloadFullReportPdf(state: ProjectState): void {
       doc.text('Combination not in schedule', margin + innerPad, boxTop + 60);
     }
 
-    // Section 3: Design Criteria (wrapped strictly inside contentWidth)
-    const critY = boxTop + boxHeight + 20;
+    // Section 3: Header Framing Elevation schematic
+    const schematicY = boxTop + boxHeight + 14;
+    const schematicH = 148;
+    drawHeaderSchematicPdf(doc, {
+      x: margin,
+      y: schematicY,
+      width: contentWidth,
+      height: schematicH,
+      mark: item.mark,
+      spanFt: item.span_ft,
+      openingHeightIn: item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN,
+      trimmerCutIn: computeTrimmerCutLengthIn(item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN),
+      headerLabel: res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? res.description : 'ENGINEERING REQUIRED',
+      trimmers: res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? res.trimmers : null,
+      kingStuds: res.kind === 'NOT_FOUND' ? null : res.kingStuds,
+      isEng: res.kind === 'ENGINEERING_REQUIRED' || res.kind === 'ENGINEERED_EXCEEDED',
+    });
+
+    // Section 4: Design Criteria (wrapped strictly inside contentWidth)
+    const critY = schematicY + schematicH + 14;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.2);
     doc.setTextColor(30, 77, 107);
-    doc.text('3. DESIGN CRITERIA & NOTES', margin, critY);
+    doc.text('4. DESIGN CRITERIA & NOTES', margin, critY);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.8);
