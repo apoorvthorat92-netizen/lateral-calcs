@@ -119,7 +119,7 @@ export function ModuleSelectView({
                 Header Calcs
               </h3>
               <p className="field-hint" style={{ marginTop: 4 }}>
-                2×6 exterior &amp; bearing header schedule (0–70 psf exact CSV lookup, 80–150 psf NDS-2018 ASD), king studs, trimmers, and auto-sized DXF openings.
+                2×6 exterior &amp; bearing header schedule (0–70 psf prescriptive schedule, 80–150 psf NDS-2018 ASD), king studs, trimmers, and auto-sized DXF openings.
               </p>
             </div>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#c2410c', fontWeight: 700, fontSize: '0.84rem', marginTop: 'auto' }}>

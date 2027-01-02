@@ -538,20 +538,16 @@ export function CalculatorView({
               </span>
             )}
 
-            <span className="source-row-tag">
-              {result.kind === 'OK' || result.kind === 'ENGINEERING_REQUIRED'
-                ? `Excel source_row: ${result.sourceRow}`
-                : result.kind === 'ENGINEERED_OK' || result.kind === 'ENGINEERED_EXCEEDED'
-                  ? 'NDS-2018 ASD (2-ply first)'
-                  : 'Excel source_row: —'}
-            </span>
+            {(result.kind === 'ENGINEERED_OK' || result.kind === 'ENGINEERED_EXCEEDED') && (
+              <span className="source-row-tag">NDS-2018 ASD</span>
+            )}
           </div>
 
           <div className="result-body">
             {result.kind === 'OK' && (
               <>
                 <div>
-                  <div className="result-primary-label">Header (as written in Excel schedule)</div>
+                  <div className="result-primary-label">Designed Header</div>
                   <div className="result-header-value" id="result-header-description">
                     {result.description}
                   </div>
@@ -666,7 +662,7 @@ export function CalculatorView({
               <>
                 <div>
                   <div className="result-primary-label">
-                    Preliminary Engineered Header ({result.fallbackCheckOrder})
+                    Preliminary Engineered Header
                   </div>
                   <div className="result-header-value" id="result-header-description">
                     {result.description}
@@ -798,8 +794,7 @@ export function CalculatorView({
                   {result.message}
                 </div>
                 <p className="result-alert-note">
-                  This exact combination does not exist in <code>header_table.csv</code>. No
-                  nearest row is substituted.
+                  This exact combination is not in the prescriptive header schedule.
                 </p>
               </div>
             )}
@@ -1005,7 +1000,7 @@ export function CalculatorView({
                       </td>
                       <td className="center-cell mono-cell">
                         {res.kind === 'OK' || res.kind === 'ENGINEERING_REQUIRED'
-                          ? `R${res.sourceRow}`
+                          ? 'Table'
                           : res.kind === 'ENGINEERED_OK' || res.kind === 'ENGINEERED_EXCEEDED'
                             ? 'NDS'
                             : '—'}
