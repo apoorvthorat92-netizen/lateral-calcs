@@ -845,8 +845,7 @@ export function downloadFullReportPdf(state: ProjectState): void {
 
     // Section 3: Header Framing Elevation schematic
     const schematicY = boxTop + boxHeight + 16;
-    const sigTop = pageHeight - 74;
-    const maxSchematicH = Math.max(120, Math.min(168, sigTop - 32 - schematicY));
+    const maxSchematicH = Math.max(120, Math.min(185, pageHeight - 58 - schematicY));
     drawHeaderSchematicPdf(doc, {
       x: margin,
       y: schematicY,
@@ -861,28 +860,6 @@ export function downloadFullReportPdf(state: ProjectState): void {
       kingStuds: res.kind === 'NOT_FOUND' ? null : res.kingStuds,
       isEng: res.kind === 'ENGINEERING_REQUIRED' || res.kind === 'ENGINEERED_EXCEEDED',
     });
-
-    // Signature lines (clean balanced geometry inside margin..pageWidth-margin)
-    doc.setDrawColor(180, 184, 192);
-    doc.setLineWidth(0.7);
-    doc.line(margin, sigTop - 16, pageWidth - margin, sigTop - 16);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.2);
-    doc.setTextColor(45, 55, 68);
-
-    // Left signature block: margin .. margin+252
-    doc.text('Designed by:', margin, sigTop);
-    doc.line(margin + 54, sigTop + 2, margin + 174, sigTop + 2);
-    doc.text('Date:', margin + 182, sigTop);
-    doc.line(margin + 206, sigTop + 2, margin + 252, sigTop + 2);
-
-    // Right signature block: pageWidth-margin-252 .. pageWidth-margin
-    const rightX = pageWidth - margin - 252;
-    doc.text('Checked by:', rightX, sigTop);
-    doc.line(rightX + 52, sigTop + 2, rightX + 174, sigTop + 2);
-    doc.text('Date:', rightX + 182, sigTop);
-    doc.line(rightX + 206, sigTop + 2, pageWidth - margin, sigTop + 2);
 
     // Footer
     doc.setFontSize(7.1);
