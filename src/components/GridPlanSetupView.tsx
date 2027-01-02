@@ -40,6 +40,7 @@ export function GridPlanSetupView({
   onChange,
 }: GridPlanSetupViewProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [activeSpacingKey, setActiveSpacingKey] = useState<string | null>(null);
 
   const horizSummary = computeAxisTributaries(state.gridPlan.horizontalGrids);
   const vertSummary = computeAxisTributaries(state.gridPlan.verticalGrids);
@@ -176,13 +177,13 @@ export function GridPlanSetupView({
     });
   };
 
-  // Large Architectural SVG Dimensions
-  const W = 900;
-  const H = 430;
-  const padL = 86;
-  const padR = 76;
+  // Large Architectural SVG Dimensions (room for inline editable spacing inputs)
+  const W = 920;
+  const H = 470;
+  const padL = 88;
+  const padR = 112;
   const padT = 76;
-  const padB = 72;
+  const padB = 84;
   const drawW = W - padL - padR;
   const drawH = H - padT - padB;
 
@@ -229,17 +230,18 @@ export function GridPlanSetupView({
             })}
           </div>
 
-          {/* BIG INTERACTIVE GRID LINE PLAN */}
-          <div className="diagram-card">
-            <div className="diagram-head">
-              <span className="diagram-title">
-                Interactive Grid Plan — {activeLevel}
-              </span>
-              <span className="diagram-meta">
-                Overall: {fmt(vertSummary.totalSpanFt, 1)}′ × {fmt(horizSummary.totalSpanFt, 1)}′ ·
-                Click any grid bubble to design
-              </span>
-            </div>
+          {/* SIDE-BY-SIDE: BIG EDITABLE GRID PLAN (LEFT) + TABLES (RIGHT) */}
+          <div className="grid-plan-split">
+            <div className="diagram-card grid-plan-sticky">
+              <div className="diagram-head">
+                <span className="diagram-title">
+                  Interactive Grid Plan — {activeLevel}
+                </span>
+                <span className="diagram-meta">
+                  {fmt(vertSummary.totalSpanFt, 1)}′ × {fmt(horizSummary.totalSpanFt, 1)}′ ·
+                  Edit spacings on plan · Click bubble to design
+                </span>
+              </div>
 
             <svg viewBox={`0 0 ${W} ${H}`} className="big-plan-svg" role="img">
               {/* Outer Building Footprint */}
@@ -338,20 +340,67 @@ export function GridPlanSetupView({
                       {h.label}
                     </text>
 
-                    {/* Bay Spacing Dimension on Right */}
-                    {nextY !== null && h.spacingToNextFt > 0 && (
-                      <g>
-                        <line x1={padL + drawW + 30} y1={y} x2={padL + drawW + 30} y2={nextY} stroke="#64748b" strokeWidth="1.2" />
-                        <line x1={padL + drawW + 25} y1={y} x2={padL + drawW + 35} y2={y} stroke="#64748b" strokeWidth="1.2" />
-                        <line x1={padL + drawW + 25} y1={nextY} x2={padL + drawW + 35} y2={nextY} stroke="#64748b" strokeWidth="1.2" />
-                        <text
-                          x={padL + drawW + 40}
-                          y={(y + nextY) / 2 + 4}
-                          fontSize="11"
-                          fontWeight="600"
-                          fill="#334155"
+                    {/* Editable Bay Spacing Dimension on Right */}
+                    {nextY !== null && (
+                      <g
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseEnter={() => setActiveSpacingKey(`H-${h.id}`)}
+                        onMouseLeave={() => setActiveSpacingKey((cur) => (cur === `H-${h.id}` ? null : cur))}
+                      >
+                        <line
+                          x1={padL + drawW + 26}
+                          y1={y}
+                          x2={padL + drawW + 26}
+                          y2={nextY}
+                          stroke={activeSpacingKey === `H-${h.id}` ? '#ca8a04' : '#64748b'}
+                          strokeWidth={activeSpacingKey === `H-${h.id}` ? 2.4 : 1.2}
+                        />
+                        <line
+                          x1={padL + drawW + 21}
+                          y1={y}
+                          x2={padL + drawW + 31}
+                          y2={y}
+                          stroke={activeSpacingKey === `H-${h.id}` ? '#ca8a04' : '#64748b'}
+                          strokeWidth={activeSpacingKey === `H-${h.id}` ? 2 : 1.2}
+                        />
+                        <line
+                          x1={padL + drawW + 21}
+                          y1={nextY}
+                          x2={padL + drawW + 31}
+                          y2={nextY}
+                          stroke={activeSpacingKey === `H-${h.id}` ? '#ca8a04' : '#64748b'}
+                          strokeWidth={activeSpacingKey === `H-${h.id}` ? 2 : 1.2}
+                        />
+                        <foreignObject
+                          x={padL + drawW + 34}
+                          y={(y + nextY) / 2 - 12}
+                          width="56"
+                          height="24"
                         >
-                          {fmt(h.spacingToNextFt, 1)}′
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            aria-label={`Spacing between grid ${h.label} and next (ft)`}
+                            className={`plan-inline-input ${activeSpacingKey === `H-${h.id}` ? 'active' : ''}`}
+                            value={h.spacingToNextFt}
+                            onFocus={() => setActiveSpacingKey(`H-${h.id}`)}
+                            onBlur={() => setActiveSpacingKey(null)}
+                            onChange={(e) =>
+                              updateAxis('horizontalGrids', h.id, {
+                                spacingToNextFt: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                          />
+                        </foreignObject>
+                        <text
+                          x={padL + drawW + 94}
+                          y={(y + nextY) / 2 + 4}
+                          fontSize="10"
+                          fontWeight="600"
+                          fill="#64748b"
+                        >
+                          ft
                         </text>
                       </g>
                     )}
@@ -409,22 +458,59 @@ export function GridPlanSetupView({
                       {v.label}
                     </text>
 
-                    {/* Bay Spacing Dimension on Bottom */}
-                    {nextX !== null && v.spacingToNextFt > 0 && (
-                      <g>
-                        <line x1={x} y1={padT + drawH + 28} x2={nextX} y2={padT + drawH + 28} stroke="#64748b" strokeWidth="1.2" />
-                        <line x1={x} y1={padT + drawH + 23} x2={x} y2={padT + drawH + 33} stroke="#64748b" strokeWidth="1.2" />
-                        <line x1={nextX} y1={padT + drawH + 23} x2={nextX} y2={padT + drawH + 33} stroke="#64748b" strokeWidth="1.2" />
-                        <text
-                          x={(x + nextX) / 2}
-                          y={padT + drawH + 46}
-                          fontSize="11"
-                          fontWeight="600"
-                          fill="#334155"
-                          textAnchor="middle"
+                    {/* Editable Bay Spacing Dimension on Bottom */}
+                    {nextX !== null && (
+                      <g
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseEnter={() => setActiveSpacingKey(`V-${v.id}`)}
+                        onMouseLeave={() => setActiveSpacingKey((cur) => (cur === `V-${v.id}` ? null : cur))}
+                      >
+                        <line
+                          x1={x}
+                          y1={padT + drawH + 26}
+                          x2={nextX}
+                          y2={padT + drawH + 26}
+                          stroke={activeSpacingKey === `V-${v.id}` ? '#ca8a04' : '#64748b'}
+                          strokeWidth={activeSpacingKey === `V-${v.id}` ? 2.4 : 1.2}
+                        />
+                        <line
+                          x1={x}
+                          y1={padT + drawH + 21}
+                          x2={x}
+                          y2={padT + drawH + 31}
+                          stroke={activeSpacingKey === `V-${v.id}` ? '#ca8a04' : '#64748b'}
+                          strokeWidth={activeSpacingKey === `V-${v.id}` ? 2 : 1.2}
+                        />
+                        <line
+                          x1={nextX}
+                          y1={padT + drawH + 21}
+                          x2={nextX}
+                          y2={padT + drawH + 31}
+                          stroke={activeSpacingKey === `V-${v.id}` ? '#ca8a04' : '#64748b'}
+                          strokeWidth={activeSpacingKey === `V-${v.id}` ? 2 : 1.2}
+                        />
+                        <foreignObject
+                          x={(x + nextX) / 2 - 28}
+                          y={padT + drawH + 33}
+                          width="56"
+                          height="24"
                         >
-                          {fmt(v.spacingToNextFt, 1)}′
-                        </text>
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            aria-label={`Spacing between grid ${v.label} and next (ft)`}
+                            className={`plan-inline-input ${activeSpacingKey === `V-${v.id}` ? 'active' : ''}`}
+                            value={v.spacingToNextFt}
+                            onFocus={() => setActiveSpacingKey(`V-${v.id}`)}
+                            onBlur={() => setActiveSpacingKey(null)}
+                            onChange={(e) =>
+                              updateAxis('verticalGrids', v.id, {
+                                spacingToNextFt: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                          />
+                        </foreignObject>
                       </g>
                     )}
                   </g>
@@ -445,8 +531,8 @@ export function GridPlanSetupView({
             </svg>
           </div>
 
-          {/* EDITABLE GRID SPACING & TRIBUTARY TABLES */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* RIGHT COLUMN: EDITABLE GRID SPACING & TRIBUTARY TABLES */}
+          <div className="grid-plan-tables">
             {/* Horizontal Grids (A, B, C...) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -482,8 +568,15 @@ export function GridPlanSetupView({
                       return (
                         <tr
                           key={h.id}
-                          onMouseEnter={() => setHoveredKey(`H-${h.label}`)}
-                          onMouseLeave={() => setHoveredKey(null)}
+                          className={activeSpacingKey === `H-${h.id}` ? 'grid-row-highlight' : undefined}
+                          onMouseEnter={() => {
+                            setHoveredKey(`H-${h.label}`);
+                            if (!isLast) setActiveSpacingKey(`H-${h.id}`);
+                          }}
+                          onMouseLeave={() => {
+                            setHoveredKey(null);
+                            setActiveSpacingKey((cur) => (cur === `H-${h.id}` ? null : cur));
+                          }}
                         >
                           <td style={{ width: 64 }}>
                             <input
@@ -505,6 +598,8 @@ export function GridPlanSetupView({
                                 type="number"
                                 className="compact-input"
                                 value={h.spacingToNextFt}
+                                onFocus={() => setActiveSpacingKey(`H-${h.id}`)}
+                                onBlur={() => setActiveSpacingKey(null)}
                                 onChange={(e) =>
                                   updateAxis('horizontalGrids', h.id, {
                                     spacingToNextFt: Math.max(0, Number(e.target.value) || 0),
@@ -618,8 +713,15 @@ export function GridPlanSetupView({
                       return (
                         <tr
                           key={v.id}
-                          onMouseEnter={() => setHoveredKey(`V-${v.label}`)}
-                          onMouseLeave={() => setHoveredKey(null)}
+                          className={activeSpacingKey === `V-${v.id}` ? 'grid-row-highlight' : undefined}
+                          onMouseEnter={() => {
+                            setHoveredKey(`V-${v.label}`);
+                            if (!isLast) setActiveSpacingKey(`V-${v.id}`);
+                          }}
+                          onMouseLeave={() => {
+                            setHoveredKey(null);
+                            setActiveSpacingKey((cur) => (cur === `V-${v.id}` ? null : cur));
+                          }}
                         >
                           <td style={{ width: 64 }}>
                             <input
@@ -641,6 +743,8 @@ export function GridPlanSetupView({
                                 type="number"
                                 className="compact-input"
                                 value={v.spacingToNextFt}
+                                onFocus={() => setActiveSpacingKey(`V-${v.id}`)}
+                                onBlur={() => setActiveSpacingKey(null)}
                                 onChange={(e) =>
                                   updateAxis('verticalGrids', v.id, {
                                     spacingToNextFt: Math.max(0, Number(e.target.value) || 0),
@@ -718,6 +822,7 @@ export function GridPlanSetupView({
                 </table>
               </div>
             </div>
+          </div>
           </div>
         </div>
       </section>

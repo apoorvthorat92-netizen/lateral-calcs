@@ -1961,3 +1961,77 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 @media (max-width: 640px) {
   .app-main { padding: 12px 10px 36px; }
 }
+
+/* Wide side-by-side Grid Plan editor (big editable plan left, tables right) */
+.app-main {
+  max-width: 1920px;
+}
+.grid-plan-split {
+  display: grid;
+  grid-template-columns: minmax(520px, 1.28fr) minmax(380px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.grid-plan-sticky {
+  position: sticky;
+  top: 66px;
+}
+.grid-plan-split .big-plan-svg {
+  max-height: 620px;
+}
+.grid-plan-tables {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.grid-plan-tables .data-table th,
+.grid-plan-tables .data-table td {
+  padding: 7px 8px;
+}
+.grid-plan-tables .compact-input {
+  min-width: 52px;
+  max-width: 78px;
+  padding: 5px 6px;
+}
+.plan-inline-input {
+  width: 100%;
+  height: 100%;
+  border: 1.5px solid #94a3b8;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  padding: 0 3px;
+  outline: none;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+.plan-inline-input:hover {
+  border-color: #0284c7;
+  background: #f0f9ff;
+}
+.plan-inline-input:focus,
+.plan-inline-input.active {
+  border-color: #ca8a04;
+  background: #fde047;
+  color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.35);
+}
+.grid-row-highlight {
+  background: rgba(250, 204, 21, 0.2) !important;
+}
+:root[data-theme="dark"] .grid-row-highlight {
+  background: rgba(250, 204, 21, 0.14) !important;
+}
+@media (max-width: 1240px) {
+  .grid-plan-split {
+    grid-template-columns: 1fr;
+  }
+  .grid-plan-sticky {
+    position: static;
+  }
+}
