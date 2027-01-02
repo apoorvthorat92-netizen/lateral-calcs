@@ -111,6 +111,37 @@ export function CalculatorView({
     opening_height_in: openingHeightIn,
   });
 
+  const parseHeaderDepthIn = (desc: string): number | null => {
+    // Match fractional/decimal inches after "x", e.g. 5 1/4" x 18", 1 3/4" x 11 7/8"
+    const fracMatch = /x\s*(\d+)\s+(\d+)\/(\d+)\s*"/i.exec(desc);
+    if (fracMatch) {
+      return Number(fracMatch[1]) + Number(fracMatch[2]) / Number(fracMatch[3]);
+    }
+    const numMatch = /x\s*(\d+(?:\.\d+)?)\s*"?/i.exec(desc);
+    if (numMatch) {
+      const val = Number(numMatch[1]);
+      // Nominal dimensional lumber check (e.g., 2x10, 2x12, 2x8, 2x6)
+      if (/\b2\s*x\s*\d+\b/i.test(desc)) {
+        const map: Record<number, number> = { 4: 3.5, 6: 5.5, 8: 7.25, 10: 9.25, 12: 11.25 };
+        return map[val] ?? val;
+      }
+      return val;
+    }
+    return null;
+  };
+
+  const activeHeaderDesc =
+    result.kind === 'OK' || result.kind === 'ENGINEERED_OK' ? result.description : '';
+  const headerDepthIn = activeHeaderDesc ? parseHeaderDepthIn(activeHeaderDesc) : null;
+  const doubleTopPlateIn = 3; // 2x bottom plate already accounted for in RO; double top plate = 3"
+  const availableHeaderSpaceIn =
+    wallHeightFt > 0 ? wallHeightFt * 12 - openingHeightIn - doubleTopPlateIn : null;
+  const headerShortByIn =
+    headerDepthIn !== null && availableHeaderSpaceIn !== null
+      ? headerDepthIn - availableHeaderSpaceIn
+      : null;
+  const headerDoesNotFit = headerShortByIn !== null && headerShortByIn > 0.01;
+
   const handleAdd = () => {
     const cleanLevel = level.trim();
     const cleanMark = mark.trim() || suggestedMark;
@@ -502,6 +533,33 @@ export function CalculatorView({
                   </div>
                 </div>
 
+                {headerDoesNotFit && headerDepthIn !== null && availableHeaderSpaceIn !== null && headerShortByIn !== null && (
+                  <div
+                    role="alert"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 8,
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      background: 'var(--danger-bg)',
+                      border: '1px solid var(--danger-border)',
+                      color: 'var(--danger)',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                    <span>
+                      Header does NOT fit in {wallHeightFt}′-0″ wall! A {headerDepthIn.toFixed(1)}″ deep header
+                      plus {formatFeetInches(openingHeightIn)} RO and 3″ double top plate requires{' '}
+                      {formatFeetInches(openingHeightIn + headerDepthIn + doubleTopPlateIn)} — only{' '}
+                      {availableHeaderSpaceIn.toFixed(1)}″ available above opening (short by{' '}
+                      {headerShortByIn.toFixed(1)}″). Reduce RO, increase wall height, or use a shallower header / flush beam.
+                    </span>
+                  </div>
+                )}
+
                 <HeaderDiagram
                   mark={mark}
                   spanFt={spanFt}
@@ -510,7 +568,7 @@ export function CalculatorView({
                   headerLabel={result.description}
                   trimmers={result.trimmers}
                   kingStuds={result.kingStuds}
-                  status="ok"
+                  status={headerDoesNotFit ? 'eng' : 'ok'}
                 />
 
                 <div className="metrics-grid metrics-grid-2">
