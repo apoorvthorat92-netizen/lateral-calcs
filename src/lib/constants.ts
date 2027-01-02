@@ -182,7 +182,7 @@ export const SHEAR_WALL_SPECS: readonly ShearWallSpec[] = [
   {
     code: 'SW6',
     blocked: true,
-    description: 'N/A (user-defined slot in Excel)',
+    description: 'N/A (custom)',
     side1Nominal: 0,
     side2Nominal: 0,
     sheathingLabel: '—',
@@ -190,7 +190,7 @@ export const SHEAR_WALL_SPECS: readonly ShearWallSpec[] = [
   {
     code: 'SW7',
     blocked: true,
-    description: 'N/A (user-defined slot in Excel)',
+    description: 'N/A (custom)',
     side1Nominal: 0,
     side2Nominal: 0,
     sheathingLabel: '—',

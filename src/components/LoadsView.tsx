@@ -12,7 +12,6 @@ import {
   SHEAR_WALL_SYSTEM_R,
   SOIL_OPTIONS,
   SPECIFIC_GRAVITY_PRESETS,
-  STORY_OPTIONS,
   ZONE_INFO,
   ZONE_OPTIONS,
 } from '../lib/constants';
@@ -32,7 +31,6 @@ import type {
   SeismicDesignCategory,
   ShearWallSystemType,
   SoilType,
-  StoryCount,
   WindExposure,
 } from '../lib/types';
 
@@ -448,22 +446,10 @@ export function LoadsView({
                   </select>
                 </div>
                 <div className="field-group">
-                  <label htmlFor="seis-stories" className="field-label">Number of Stories</label>
-                  <select
-                    id="seis-stories"
-                    className="select-input"
-                    value={seismic.stories}
-                    onChange={(e) =>
-                      onChange((p) => ({
-                        ...p,
-                        seismic: { ...p.seismic, stories: e.target.value as StoryCount },
-                      }))
-                    }
-                  >
-                    {STORY_OPTIONS.map((st) => (
-                      <option key={st} value={st}>{st}</option>
-                    ))}
-                  </select>
+                  <label className="field-label">Number of Stories</label>
+                  <div className="text-input" style={{ background: 'var(--surface-inset)', color: 'var(--ink-secondary)', cursor: 'default' }}>
+                    {seismic.stories} <span className="field-hint">(Step 1)</span>
+                  </div>
                 </div>
                 <div className="field-group">
                   <label htmlFor="seis-sds" className="field-label">
@@ -486,19 +472,10 @@ export function LoadsView({
                   />
                 </div>
                 <div className="field-group">
-                  <label htmlFor="seis-snow" className="field-label">Base Snow Load (psf)</label>
-                  <input
-                    id="seis-snow"
-                    type="number"
-                    className="text-input mono"
-                    value={seismic.baseSnowPsf}
-                    onChange={(e) =>
-                      onChange((p) => ({
-                        ...p,
-                        seismic: { ...p.seismic, baseSnowPsf: Number(e.target.value) || 0 },
-                      }))
-                    }
-                  />
+                  <label className="field-label">Ground Snow (psf)</label>
+                  <div className="text-input mono" style={{ background: 'var(--surface-inset)', color: 'var(--ink-secondary)', cursor: 'default' }}>
+                    {seismic.baseSnowPsf} <span className="field-hint" style={{ fontFamily: 'var(--font-sans)' }}>(Step 1)</span>
+                  </div>
                 </div>
                 <div className="field-group" style={{ gridColumn: 'span 2' }}>
                   <label htmlFor="seis-system" className="field-label">Shear Wall System Type</label>

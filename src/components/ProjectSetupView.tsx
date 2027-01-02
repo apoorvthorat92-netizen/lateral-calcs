@@ -46,8 +46,7 @@ export function ProjectSetupView({
               Step 1 — Project Details &amp; DXF Plans
             </h2>
             <p className="field-hint">
-              Enter only basic project info and optionally upload DXF floor plans. All wind, seismic,
-              and header-specific inputs live inside their respective design modules.
+              Enter project details, snow loads, building code, and optionally upload DXF floor plans.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
