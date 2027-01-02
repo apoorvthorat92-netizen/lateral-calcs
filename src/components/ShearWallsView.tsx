@@ -18,7 +18,7 @@ import {
 import { createId } from '../lib/storage';
 import { extractGridTag, GridPlanDiagram } from './GridPlanDiagram';
 import { GridPlanSetupView } from './GridPlanSetupView';
-import { GridWallDiagram } from './GridWallDiagram';
+import { GridWallDiagram, type WallHighlightField } from './GridWallDiagram';
 import type {
   GridLineItem,
   LateralProjectState,
@@ -68,6 +68,7 @@ export function ShearWallsView({
   const [selectedId, setSelectedId] = useState<string>(state.gridLines[0]?.id ?? '');
   const [subView, setSubView] = useState<'plan' | 'design'>('plan');
   const [hoveredWallKey, setHoveredWallKey] = useState<string | null>(null);
+  const [highlightedField, setHighlightedField] = useState<WallHighlightField | null>(null);
   const [gridSearch, setGridSearch] = useState('');
   const [gridFilter, setGridFilter] = useState<'all' | 'failing' | 'interior' | 'offset'>('all');
   const [showTribInputs, setShowTribInputs] = useState(false);
@@ -818,6 +819,7 @@ export function ShearWallsView({
                   gridLine={activeGl}
                   result={activeResult}
                   highlightedWallKey={hoveredWallKey}
+                  highlightedField={highlightedField}
                   onSelectWall={(key) => {
                     setHoveredWallKey(key);
                     document.getElementById(`wall-card-${key}`)?.scrollIntoView({
@@ -1235,6 +1237,11 @@ export function ShearWallsView({
                             type="number"
                             className="text-input mono"
                             value={row.perfLengthFt}
+                            onFocus={() => {
+                              setHoveredWallKey(`perf-${row.id}`);
+                              setHighlightedField('totalLen');
+                            }}
+                            onBlur={() => setHighlightedField(null)}
                             onChange={(e) =>
                               updateGridLine(activeGl.id, (g) => ({
                                 ...g,
@@ -1253,6 +1260,11 @@ export function ShearWallsView({
                             type="number"
                             className="text-input mono"
                             value={row.fullHeightLengthFt}
+                            onFocus={() => {
+                              setHoveredWallKey(`perf-${row.id}`);
+                              setHighlightedField('fullLen');
+                            }}
+                            onBlur={() => setHighlightedField(null)}
                             onChange={(e) =>
                               updateGridLine(activeGl.id, (g) => ({
                                 ...g,
@@ -1271,6 +1283,11 @@ export function ShearWallsView({
                             type="number"
                             className="text-input mono"
                             value={row.shortestSegFt}
+                            onFocus={() => {
+                              setHoveredWallKey(`perf-${row.id}`);
+                              setHighlightedField('minPier');
+                            }}
+                            onBlur={() => setHighlightedField(null)}
                             onChange={(e) =>
                               updateGridLine(activeGl.id, (g) => ({
                                 ...g,
@@ -1289,6 +1306,11 @@ export function ShearWallsView({
                             type="number"
                             className="text-input mono"
                             value={row.wallHeightFt}
+                            onFocus={() => {
+                              setHoveredWallKey(`perf-${row.id}`);
+                              setHighlightedField('wallH');
+                            }}
+                            onBlur={() => setHighlightedField(null)}
                             onChange={(e) =>
                               updateGridLine(activeGl.id, (g) => ({
                                 ...g,
@@ -1307,6 +1329,11 @@ export function ShearWallsView({
                             type="number"
                             className="text-input mono"
                             value={row.openingHeightFt}
+                            onFocus={() => {
+                              setHoveredWallKey(`perf-${row.id}`);
+                              setHighlightedField('openH');
+                            }}
+                            onBlur={() => setHighlightedField(null)}
                             onChange={(e) =>
                               updateGridLine(activeGl.id, (g) => ({
                                 ...g,
@@ -1456,6 +1483,11 @@ export function ShearWallsView({
                             type="number"
                             className="text-input mono"
                             value={row.lengthFt}
+                            onFocus={() => {
+                              setHoveredWallKey(`seg-${row.id}`);
+                              setHighlightedField('totalLen');
+                            }}
+                            onBlur={() => setHighlightedField(null)}
                             onChange={(e) =>
                               updateGridLine(activeGl.id, (g) => ({
                                 ...g,
@@ -1474,6 +1506,11 @@ export function ShearWallsView({
                             type="number"
                             className="text-input mono"
                             value={row.heightFt}
+                            onFocus={() => {
+                              setHoveredWallKey(`seg-${row.id}`);
+                              setHighlightedField('wallH');
+                            }}
+                            onBlur={() => setHighlightedField(null)}
                             onChange={(e) =>
                               updateGridLine(activeGl.id, (g) => ({
                                 ...g,
@@ -2145,6 +2182,7 @@ export function ShearWallsView({
                 gridLine={activeGl}
                 result={activeResult}
                 highlightedWallKey={hoveredWallKey}
+                highlightedField={highlightedField}
                 onSelectWall={(key) => {
                   setHoveredWallKey(key);
                   setExpandedDiagram(null);

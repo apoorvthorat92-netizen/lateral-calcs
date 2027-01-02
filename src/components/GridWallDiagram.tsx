@@ -1,10 +1,13 @@
 import type { GridLineResult, WallHoldDownResult } from '../lib/calculations';
 import type { GridLineItem } from '../lib/types';
 
+export type WallHighlightField = 'totalLen' | 'fullLen' | 'minPier' | 'wallH' | 'openH';
+
 interface GridWallDiagramProps {
   gridLine: GridLineItem;
   result: GridLineResult;
   highlightedWallKey?: string | null;
+  highlightedField?: WallHighlightField | null;
   onSelectWall?: (wallKey: string) => void;
 }
 
@@ -15,6 +18,7 @@ interface DrawableWall {
   swCode: string;
   totalLenFt: number;
   fullLenFt: number;
+  shortestSegFt: number;
   wallHFt: number;
   openHFt: number;
   openLenFt: number;
@@ -28,6 +32,7 @@ export function GridWallDiagram({
   gridLine,
   result,
   highlightedWallKey,
+  highlightedField,
   onSelectWall,
 }: GridWallDiagramProps) {
   const hdByKey = new Map<string, WallHoldDownResult>();
@@ -50,6 +55,7 @@ export function GridWallDiagram({
         swCode: pw.swCode,
         totalLenFt,
         fullLenFt,
+        shortestSegFt: Math.max(0, pw.shortestSegFt || 0),
         wallHFt,
         openHFt,
         openLenFt,
@@ -67,6 +73,7 @@ export function GridWallDiagram({
         swCode: sw.swCode,
         totalLenFt,
         fullLenFt: totalLenFt,
+        shortestSegFt: totalLenFt,
         wallHFt,
         openHFt: 0,
         openLenFt: 0,
@@ -250,6 +257,13 @@ export function GridWallDiagram({
             // Tie label placement: inward-anchored under each end for wide walls, centered for narrow walls
             const showDualTieLabels = wall.pxW >= 165;
 
+            const isWallActive = highlightedWallKey === wall.key;
+            const activeF = isWallActive ? highlightedField : null;
+            const Y_FILL = '#fde047';
+            const Y_TINT = 'rgba(250, 204, 21, 0.42)';
+            const Y_STROKE = '#ca8a04';
+            const Y_INK = '#0f172a';
+
             if (wall.wallType === 'PERF') {
               const leftLen = wall.openLenFt > 0 ? wall.fullLenFt / 2 : wall.fullLenFt;
               const leftW = (leftLen / wall.totalLenFt) * wall.pxW;
@@ -258,21 +272,35 @@ export function GridWallDiagram({
               const rightX = wall.x + leftW + openW;
               const rightW = Math.max(0, wall.x + wall.pxW - rightX);
 
+              const hiTotal = activeF === 'totalLen';
+              const hiFull = activeF === 'fullLen';
+              const hiMinPier = activeF === 'minPier';
+              const hiWallH = activeF === 'wallH';
+              const hiOpenH = activeF === 'openH';
+
+              const lenDimLabel = `${wall.totalLenFt.toFixed(1)}′ (${wall.fullLenFt.toFixed(1)}′ full)`;
+              const lenPillW = Math.max(78, lenDimLabel.length * 5.8 + 14);
+              const openDimLabel =
+                openW >= 78
+                  ? `${wall.openLenFt.toFixed(1)}′ × ${wall.openHFt.toFixed(1)}′`
+                  : `H=${wall.openHFt.toFixed(1)}′`;
+              const openPillW = Math.max(46, openDimLabel.length * 5.8 + 12);
+
               return (
                 <g
                   key={wall.key}
                   style={onSelectWall ? { cursor: 'pointer' } : undefined}
                   onClick={() => onSelectWall?.(wall.key)}
                 >
-                  {highlightedWallKey === wall.key && (
+                  {isWallActive && (
                     <rect
                       x={wall.x - 5}
                       y={topY - 26}
                       width={wall.pxW + 10}
                       height={wall.pxH + 34}
                       rx="6"
-                      fill="rgba(2, 132, 199, 0.08)"
-                      stroke="#0284c7"
+                      fill={activeF ? 'rgba(250, 204, 21, 0.08)' : 'rgba(2, 132, 199, 0.08)'}
+                      stroke={activeF ? '#eab308' : '#0284c7'}
                       strokeWidth="2"
                     />
                   )}
@@ -305,8 +333,8 @@ export function GridWallDiagram({
                     width={wall.pxW}
                     height={wall.pxH}
                     fill="#f8fafc"
-                    stroke="#0f172a"
-                    strokeWidth="1.9"
+                    stroke={hiWallH || hiTotal ? Y_STROKE : '#0f172a'}
+                    strokeWidth={hiWallH || hiTotal ? 2.6 : 1.9}
                   />
 
                   {/* Left Pier */}
@@ -317,21 +345,46 @@ export function GridWallDiagram({
                         y={topY}
                         width={leftW}
                         height={wall.pxH}
-                        fill="url(#wsp-hatch-perf)"
-                        stroke="#0284c7"
-                        strokeWidth="1.1"
+                        fill={hiFull || hiMinPier ? Y_TINT : 'url(#wsp-hatch-perf)'}
+                        stroke={hiFull || hiMinPier ? Y_STROKE : '#0284c7'}
+                        strokeWidth={hiFull || hiMinPier ? 2.4 : 1.1}
                       />
-                      {leftW >= 28 && (
-                        <text
-                          x={wall.x + leftW / 2}
-                          y={topY + wall.pxH / 2 + 3.5}
-                          fontSize="9.5"
-                          fontWeight="700"
-                          fill="#0c4a6e"
-                          textAnchor="middle"
-                        >
-                          {wall.swCode}
-                        </text>
+                      {hiMinPier ? (
+                        <>
+                          <rect
+                            x={wall.x + leftW / 2 - Math.min(leftW - 4, 48) / 2}
+                            y={topY + wall.pxH / 2 - 9}
+                            width={Math.max(26, Math.min(leftW - 4, 48))}
+                            height={18}
+                            rx="4"
+                            fill={Y_FILL}
+                            stroke={Y_STROKE}
+                            strokeWidth="1.2"
+                          />
+                          <text
+                            x={wall.x + leftW / 2}
+                            y={topY + wall.pxH / 2 + 3.5}
+                            fontSize="9"
+                            fontWeight="800"
+                            fill={Y_INK}
+                            textAnchor="middle"
+                          >
+                            {wall.shortestSegFt.toFixed(1)}′
+                          </text>
+                        </>
+                      ) : (
+                        leftW >= 28 && (
+                          <text
+                            x={wall.x + leftW / 2}
+                            y={topY + wall.pxH / 2 + 3.5}
+                            fontSize="9.5"
+                            fontWeight="700"
+                            fill={hiFull ? Y_INK : '#0c4a6e'}
+                            textAnchor="middle"
+                          >
+                            {wall.swCode}
+                          </text>
+                        )
                       )}
                     </>
                   )}
@@ -344,34 +397,48 @@ export function GridWallDiagram({
                         y={baseY - openPxH}
                         width={openW}
                         height={openPxH}
-                        fill="#ffffff"
-                        stroke="#64748b"
-                        strokeWidth="1.3"
-                        strokeDasharray="4 3"
+                        fill={hiOpenH ? Y_TINT : '#ffffff'}
+                        stroke={hiOpenH ? Y_STROKE : '#64748b'}
+                        strokeWidth={hiOpenH ? 2.4 : 1.3}
+                        strokeDasharray={hiOpenH ? undefined : '4 3'}
                       />
                       <line
                         x1={wall.x + leftW}
                         y1={baseY - openPxH}
                         x2={wall.x + leftW + openW}
                         y2={baseY}
-                        stroke="#cbd5e1"
+                        stroke={hiOpenH ? Y_STROKE : '#cbd5e1'}
                         strokeWidth="0.9"
+                        strokeOpacity={hiOpenH ? 0.55 : 1}
                       />
                       <line
                         x1={wall.x + leftW + openW}
                         y1={baseY - openPxH}
                         x2={wall.x + leftW}
                         y2={baseY}
-                        stroke="#cbd5e1"
+                        stroke={hiOpenH ? Y_STROKE : '#cbd5e1'}
                         strokeWidth="0.9"
+                        strokeOpacity={hiOpenH ? 0.55 : 1}
                       />
+                      {hiOpenH && (
+                        <rect
+                          x={wall.x + leftW + openW / 2 - openPillW / 2}
+                          y={baseY - openPxH / 2 - 9}
+                          width={openPillW}
+                          height={18}
+                          rx="4"
+                          fill={Y_FILL}
+                          stroke={Y_STROKE}
+                          strokeWidth="1.2"
+                        />
+                      )}
                       {openW >= 78 && (
                         <text
                           x={wall.x + leftW + openW / 2}
                           y={baseY - openPxH / 2 + 3.5}
                           fontSize="9.2"
-                          fontWeight="600"
-                          fill="#475569"
+                          fontWeight={hiOpenH ? 800 : 600}
+                          fill={hiOpenH ? Y_INK : '#475569'}
                           textAnchor="middle"
                         >
                           {wall.openLenFt.toFixed(1)}′ × {wall.openHFt.toFixed(1)}′
@@ -382,11 +449,11 @@ export function GridWallDiagram({
                           x={wall.x + leftW + openW / 2}
                           y={baseY - openPxH / 2 + 3.5}
                           fontSize="8.2"
-                          fontWeight="600"
-                          fill="#475569"
+                          fontWeight={hiOpenH ? 800 : 600}
+                          fill={hiOpenH ? Y_INK : '#475569'}
                           textAnchor="middle"
                         >
-                          Open
+                          {hiOpenH ? `H=${wall.openHFt.toFixed(1)}′` : 'Open'}
                         </text>
                       )}
                     </>
@@ -400,9 +467,9 @@ export function GridWallDiagram({
                         y={topY}
                         width={rightW}
                         height={wall.pxH}
-                        fill="url(#wsp-hatch-perf)"
-                        stroke="#0284c7"
-                        strokeWidth="1.1"
+                        fill={hiFull ? Y_TINT : 'url(#wsp-hatch-perf)'}
+                        stroke={hiFull ? Y_STROKE : '#0284c7'}
+                        strokeWidth={hiFull ? 2.4 : 1.1}
                       />
                       {rightW >= 28 && (
                         <text
@@ -410,13 +477,26 @@ export function GridWallDiagram({
                           y={topY + wall.pxH / 2 + 3.5}
                           fontSize="9.5"
                           fontWeight="700"
-                          fill="#0c4a6e"
+                          fill={hiFull ? Y_INK : '#0c4a6e'}
                           textAnchor="middle"
                         >
                           {wall.swCode}
                         </text>
                       )}
                     </>
+                  )}
+
+                  {/* Dedicated Bright Yellow Height Highlight when Wall H is focused */}
+                  {hiWallH && (
+                    <g>
+                      <line x1={wall.x + wall.pxW + 10} y1={topY} x2={wall.x + wall.pxW + 10} y2={baseY} stroke={Y_STROKE} strokeWidth="2.4" />
+                      <line x1={wall.x + wall.pxW + 5} y1={topY} x2={wall.x + wall.pxW + 15} y2={topY} stroke={Y_STROKE} strokeWidth="2.2" />
+                      <line x1={wall.x + wall.pxW + 5} y1={baseY} x2={wall.x + wall.pxW + 15} y2={baseY} stroke={Y_STROKE} strokeWidth="2.2" />
+                      <rect x={wall.x + wall.pxW + 14} y={topY + wall.pxH / 2 - 9} width={36} height={18} rx="4" fill={Y_FILL} stroke={Y_STROKE} strokeWidth="1.2" />
+                      <text x={wall.x + wall.pxW + 32} y={topY + wall.pxH / 2 + 3.5} fontSize="9.2" fontWeight="800" fill={Y_INK} textAnchor="middle">
+                        {wall.wallHFt.toFixed(1)}′
+                      </text>
+                    </g>
                   )}
 
                   {/* Orange HDUE / Strap Tie Posts */}
@@ -438,39 +518,76 @@ export function GridWallDiagram({
                   )}
 
                   {/* Per-wall Length Dimension */}
-                  <line x1={wall.x} y1={baseY + 28} x2={wall.x + wall.pxW} y2={baseY + 28} stroke="#64748b" strokeWidth="1" />
-                  <line x1={wall.x} y1={baseY + 24} x2={wall.x} y2={baseY + 32} stroke="#64748b" strokeWidth="1" />
-                  <line x1={wall.x + wall.pxW} y1={baseY + 24} x2={wall.x + wall.pxW} y2={baseY + 32} stroke="#64748b" strokeWidth="1" />
+                  <line
+                    x1={wall.x}
+                    y1={baseY + 28}
+                    x2={wall.x + wall.pxW}
+                    y2={baseY + 28}
+                    stroke={hiTotal || hiFull ? Y_STROKE : '#64748b'}
+                    strokeWidth={hiTotal || hiFull ? 2.6 : 1}
+                  />
+                  <line
+                    x1={wall.x}
+                    y1={baseY + 24}
+                    x2={wall.x}
+                    y2={baseY + 32}
+                    stroke={hiTotal || hiFull ? Y_STROKE : '#64748b'}
+                    strokeWidth={hiTotal || hiFull ? 2.2 : 1}
+                  />
+                  <line
+                    x1={wall.x + wall.pxW}
+                    y1={baseY + 24}
+                    x2={wall.x + wall.pxW}
+                    y2={baseY + 32}
+                    stroke={hiTotal || hiFull ? Y_STROKE : '#64748b'}
+                    strokeWidth={hiTotal || hiFull ? 2.2 : 1}
+                  />
+                  {(hiTotal || hiFull) && (
+                    <rect
+                      x={wall.x + wall.pxW / 2 - lenPillW / 2}
+                      y={baseY + 28.5}
+                      width={lenPillW}
+                      height={16}
+                      rx="4"
+                      fill={Y_FILL}
+                      stroke={Y_STROKE}
+                      strokeWidth="1.2"
+                    />
+                  )}
                   <text
                     x={wall.x + wall.pxW / 2}
                     y={baseY + 40}
                     fontSize="9.2"
-                    fontWeight="600"
-                    fill="#334155"
+                    fontWeight={hiTotal || hiFull ? 800 : 600}
+                    fill={hiTotal || hiFull ? Y_INK : '#334155'}
                     textAnchor="middle"
                   >
-                    {wall.totalLenFt.toFixed(1)}′ ({wall.fullLenFt.toFixed(1)}′ full)
+                    {lenDimLabel}
                   </text>
                 </g>
               );
             }
 
             // Segmented wall
+            const hiSegTotal = activeF === 'totalLen';
+            const hiSegH = activeF === 'wallH';
+            const segLenLabel = `${wall.totalLenFt.toFixed(1)}′`;
+            const segPillW = Math.max(40, segLenLabel.length * 6.2 + 14);
             return (
               <g
                 key={wall.key}
                 style={onSelectWall ? { cursor: 'pointer' } : undefined}
                 onClick={() => onSelectWall?.(wall.key)}
               >
-                {highlightedWallKey === wall.key && (
+                {isWallActive && (
                   <rect
                     x={wall.x - 5}
                     y={topY - 26}
                     width={wall.pxW + 10}
                     height={wall.pxH + 34}
                     rx="6"
-                    fill="rgba(2, 132, 199, 0.08)"
-                    stroke="#0284c7"
+                    fill={activeF ? 'rgba(250, 204, 21, 0.08)' : 'rgba(2, 132, 199, 0.08)'}
+                    stroke={activeF ? '#eab308' : '#0284c7'}
                     strokeWidth="2"
                   />
                 )}
@@ -501,16 +618,16 @@ export function GridWallDiagram({
                   y={topY}
                   width={wall.pxW}
                   height={wall.pxH}
-                  fill="url(#wsp-hatch-seg-mix)"
-                  stroke="#0f172a"
-                  strokeWidth="1.9"
+                  fill={hiSegTotal || hiSegH ? Y_TINT : 'url(#wsp-hatch-seg-mix)'}
+                  stroke={hiSegTotal || hiSegH ? Y_STROKE : '#0f172a'}
+                  strokeWidth={hiSegTotal || hiSegH ? 2.5 : 1.9}
                 />
                 <text
                   x={wall.x + wall.pxW / 2}
                   y={topY + wall.pxH / 2 - 2}
                   fontSize="10"
                   fontWeight="700"
-                  fill="#134e4a"
+                  fill={hiSegTotal || hiSegH ? Y_INK : '#134e4a'}
                   textAnchor="middle"
                 >
                   {wall.swCode}
@@ -519,12 +636,25 @@ export function GridWallDiagram({
                   x={wall.x + wall.pxW / 2}
                   y={topY + wall.pxH / 2 + 11}
                   fontSize="8.8"
-                  fontWeight="600"
-                  fill="#334155"
+                  fontWeight={hiSegTotal || hiSegH ? 800 : 600}
+                  fill={hiSegTotal || hiSegH ? Y_INK : '#334155'}
                   textAnchor="middle"
                 >
                   {wall.totalLenFt.toFixed(1)}′ × {wall.wallHFt.toFixed(1)}′
                 </text>
+
+                {/* Dedicated Bright Yellow Height Highlight when Height is focused */}
+                {hiSegH && (
+                  <g>
+                    <line x1={wall.x + wall.pxW + 10} y1={topY} x2={wall.x + wall.pxW + 10} y2={baseY} stroke={Y_STROKE} strokeWidth="2.4" />
+                    <line x1={wall.x + wall.pxW + 5} y1={topY} x2={wall.x + wall.pxW + 15} y2={topY} stroke={Y_STROKE} strokeWidth="2.2" />
+                    <line x1={wall.x + wall.pxW + 5} y1={baseY} x2={wall.x + wall.pxW + 15} y2={baseY} stroke={Y_STROKE} strokeWidth="2.2" />
+                    <rect x={wall.x + wall.pxW + 14} y={topY + wall.pxH / 2 - 9} width={36} height={18} rx="4" fill={Y_FILL} stroke={Y_STROKE} strokeWidth="1.2" />
+                    <text x={wall.x + wall.pxW + 32} y={topY + wall.pxH / 2 + 3.5} fontSize="9.2" fontWeight="800" fill={Y_INK} textAnchor="middle">
+                      {wall.wallHFt.toFixed(1)}′
+                    </text>
+                  </g>
+                )}
 
                 {/* Orange HDUE / Strap Tie Posts */}
                 <rect x={wall.x + 2} y={baseY - 15} width="6.5" height="15" fill={tieColor} rx="1" />
@@ -545,18 +675,51 @@ export function GridWallDiagram({
                 )}
 
                 {/* Per-wall Length Dimension */}
-                <line x1={wall.x} y1={baseY + 28} x2={wall.x + wall.pxW} y2={baseY + 28} stroke="#64748b" strokeWidth="1" />
-                <line x1={wall.x} y1={baseY + 24} x2={wall.x} y2={baseY + 32} stroke="#64748b" strokeWidth="1" />
-                <line x1={wall.x + wall.pxW} y1={baseY + 24} x2={wall.x + wall.pxW} y2={baseY + 32} stroke="#64748b" strokeWidth="1" />
+                <line
+                  x1={wall.x}
+                  y1={baseY + 28}
+                  x2={wall.x + wall.pxW}
+                  y2={baseY + 28}
+                  stroke={hiSegTotal ? Y_STROKE : '#64748b'}
+                  strokeWidth={hiSegTotal ? 2.6 : 1}
+                />
+                <line
+                  x1={wall.x}
+                  y1={baseY + 24}
+                  x2={wall.x}
+                  y2={baseY + 32}
+                  stroke={hiSegTotal ? Y_STROKE : '#64748b'}
+                  strokeWidth={hiSegTotal ? 2.2 : 1}
+                />
+                <line
+                  x1={wall.x + wall.pxW}
+                  y1={baseY + 24}
+                  x2={wall.x + wall.pxW}
+                  y2={baseY + 32}
+                  stroke={hiSegTotal ? Y_STROKE : '#64748b'}
+                  strokeWidth={hiSegTotal ? 2.2 : 1}
+                />
+                {hiSegTotal && (
+                  <rect
+                    x={wall.x + wall.pxW / 2 - segPillW / 2}
+                    y={baseY + 28.5}
+                    width={segPillW}
+                    height={16}
+                    rx="4"
+                    fill={Y_FILL}
+                    stroke={Y_STROKE}
+                    strokeWidth="1.2"
+                  />
+                )}
                 <text
                   x={wall.x + wall.pxW / 2}
                   y={baseY + 40}
                   fontSize="9.2"
-                  fontWeight="600"
-                  fill="#334155"
+                  fontWeight={hiSegTotal ? 800 : 600}
+                  fill={hiSegTotal ? Y_INK : '#334155'}
                   textAnchor="middle"
                 >
-                  {wall.totalLenFt.toFixed(1)}′
+                  {segLenLabel}
                 </text>
               </g>
             );
