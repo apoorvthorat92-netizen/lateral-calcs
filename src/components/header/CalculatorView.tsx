@@ -16,6 +16,7 @@ import {
   OPENING_HEIGHT_OPTIONS,
   ROOF_TRIB_OPTIONS,
   SPAN_OPTIONS,
+  WALL_ASSEMBLY_OPTIONS,
   WALL_DEAD_PSF,
   WALL_HEIGHT_OPTIONS,
 } from '../../lib/header/constants';
@@ -75,6 +76,7 @@ export function CalculatorView({
   const [roofTribFt, setRoofTribFt] = useState<number>(project.defaultRoofTrib);
   const [floorTribFt, setFloorTribFt] = useState<number>(project.defaultFloorTrib);
   const [wallHeightFt, setWallHeightFt] = useState<number>(project.defaultWallHeightFt);
+  const [wallDeadPsf, setWallDeadPsf] = useState<number>(WALL_DEAD_PSF);
   const [floorToFloorFt, setFloorToFloorFt] = useState<number>(9);
   const [openingHeightIn, setOpeningHeightIn] = useState<number>(DEFAULT_OPENING_HEIGHT_IN);
   const [addedToast, setAddedToast] = useState<string | null>(null);
@@ -108,6 +110,7 @@ export function CalculatorView({
     floor_trib_ft: floorTribFt,
     roof_snow: activeSnow,
     wall_height_ft: wallHeightFt,
+    wall_dead_psf: wallDeadPsf,
     opening_height_in: openingHeightIn,
   });
 
@@ -156,6 +159,7 @@ export function CalculatorView({
       floor_trib_ft: floorTribFt,
       roof_snow: activeSnow,
       wall_height_ft: wallHeightFt,
+      wall_dead_psf: wallDeadPsf,
       opening_height_in: openingHeightIn,
       snowType,
       note: note.trim(),
@@ -188,6 +192,7 @@ export function CalculatorView({
           floor_trib_ft: item.floor_trib_ft,
           roof_snow: item.roof_snow,
           wall_height_ft: item.wall_height_ft ?? 0,
+          wall_dead_psf: item.wall_dead_psf ?? WALL_DEAD_PSF,
           opening_height_in: item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN,
         }),
       })),
@@ -465,7 +470,7 @@ export function CalculatorView({
 
               <div className="field-group">
                 <label htmlFor="calc-wall-height" className="field-label">
-                  Wall Ht ({WALL_DEAD_PSF} psf)
+                  Wall Ht ({wallDeadPsf} psf)
                 </label>
                 <select
                   id="calc-wall-height"
@@ -480,6 +485,28 @@ export function CalculatorView({
                   ))}
                 </select>
               </div>
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="calc-wall-type" className="field-label">
+                Exterior Wall Type / Veneer (Dead Load)
+              </label>
+              <select
+                id="calc-wall-type"
+                className="select-input"
+                value={wallDeadPsf}
+                onChange={(e) => setWallDeadPsf(Number(e.target.value))}
+              >
+                {WALL_ASSEMBLY_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.deadPsf}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">
+                {WALL_ASSEMBLY_OPTIONS.find((o) => o.deadPsf === wallDeadPsf)?.note ??
+                  'Code-based dead load applied when Wall Ht > 0 ft'}
+              </span>
             </div>
 
             <div className="field-group">
@@ -703,7 +730,7 @@ export function CalculatorView({
                   {result.wallHeightFt > 0 && (
                     <span>
                       Wall Dead: +{Math.round(result.loads.wWallPlf)} plf ({result.wallHeightFt} ft ×{' '}
-                      {WALL_DEAD_PSF} psf)
+                      {wallDeadPsf} psf)
                     </span>
                   )}
                   <span>Bending: {(result.loads.bendingUtil * 100).toFixed(0)}%</span>
@@ -737,8 +764,7 @@ export function CalculatorView({
                   <code>1.5&quot;</code> single bottom plate.{' '}
                   {result.wallHeightFt > 0 && (
                     <>
-                      2x6 wall dead = <code>15 psf</code> (conservative vs. ASCE 7 C3.1-1a
-                      ~11–12 psf).{' '}
+                      Exterior wall dead = <code>{wallDeadPsf} psf</code>.{' '}
                     </>
                   )}
                   {result.note}

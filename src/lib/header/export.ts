@@ -636,8 +636,8 @@ export function downloadFullReportPdf(state: ProjectState): void {
         ['Roof / Floor Tributary', `${item.roof_trib_ft} ft / ${item.floor_trib_ft} ft`, 'Entered per header'],
         [
           'Ext. Wall Height on Header',
-          `${item.wall_height_ft ?? 0} ft${(item.wall_height_ft ?? 0) > 0 ? ` (+${(item.wall_height_ft ?? 0) * 15} plf dead)` : ''}`,
-          '15 psf (2x6 wall, conservative)',
+          `${item.wall_height_ft ?? 0} ft${(item.wall_height_ft ?? 0) > 0 ? ` (+${Math.round((item.wall_height_ft ?? 0) * (item.wall_dead_psf ?? 12))} plf dead)` : ''}`,
+          `${item.wall_dead_psf ?? 12} psf exterior wall`,
         ],
       ],
       columnStyles: {

@@ -350,7 +350,8 @@ function buildLoadCombos(
   roofTribFt: number,
   floorTribFt: number,
   roofSnowPsf: number,
-  wallHeightFt: number
+  wallHeightFt: number,
+  wallDeadPsf: number = WALL_DEAD_PSF
 ): {
   wDeadPlf: number;
   wWallPlf: number;
@@ -359,7 +360,7 @@ function buildLoadCombos(
   wSnowPlf: number;
   combos: LoadCombo[];
 } {
-  const wWallPlf = WALL_DEAD_PSF * Math.max(0, wallHeightFt);
+  const wWallPlf = wallDeadPsf * Math.max(0, wallHeightFt);
   const wDeadPlf = ROOF_DEAD_PSF * roofTribFt + FLOOR_DEAD_PSF * floorTribFt + wWallPlf;
   const wFloorLivePlf = FLOOR_LIVE_PSF * floorTribFt;
   const wRoofLivePlf = ROOF_LIVE_PSF * roofTribFt;
@@ -392,7 +393,8 @@ function evaluateMember(
   floorTribFt: number,
   roofSnowPsf: number,
   wallHeightFt: number,
-  openingHeightIn: number
+  openingHeightIn: number,
+  wallDeadPsf: number = WALL_DEAD_PSF
 ): { passes: boolean; trimmers: number; loads: LoadCheckSummary } {
   const totalWidthIn = spec.plies * spec.widthIn;
   const depthIn = spec.depthIn;
@@ -404,7 +406,8 @@ function evaluateMember(
     roofTribFt,
     floorTribFt,
     roofSnowPsf,
-    wallHeightFt
+    wallHeightFt,
+    wallDeadPsf
   );
 
   let maxBendingUtil = 0;
@@ -548,6 +551,7 @@ function evaluateMember(
  */
 export function calculateEngineeredHeader(input: LookupInput): EngineeredResult {
   const wallHeightFt = Math.max(0, input.wall_height_ft ?? 0);
+  const wallDeadPsf = Math.max(0, input.wall_dead_psf ?? WALL_DEAD_PSF);
   const openingHeightIn = Math.max(12, input.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN);
   const kingStuds = getKingStudsR602_7_5(input.span_ft, input.exposure);
   const exposureDWarning = input.exposure === 'D';
@@ -559,7 +563,8 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
     input.floor_trib_ft,
     input.roof_snow,
     wallHeightFt,
-    openingHeightIn
+    openingHeightIn,
+    wallDeadPsf
   );
 
   for (const spec of ENGINEERED_MEMBER_CATALOG) {
@@ -570,7 +575,8 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
       input.floor_trib_ft,
       input.roof_snow,
       wallHeightFt,
-      openingHeightIn
+      openingHeightIn,
+      wallDeadPsf
     );
     lastEvaluated = evalRes;
 

@@ -135,8 +135,21 @@ describe('Engineered NDS-2018 ASD header sizing (80–150 psf)', () => {
     expect(wallRes.kind === 'ENGINEERED_OK' || wallRes.kind === 'ENGINEERED_EXCEEDED').toBe(true);
     if (wallRes.kind === 'ENGINEERED_OK' || wallRes.kind === 'ENGINEERED_EXCEEDED') {
       expect(wallRes.wallHeightFt).toBe(10);
-      expect(wallRes.loads.wWallPlf).toBe(150); // 10 ft * 15 psf
-      expect(wallRes.loads.wDeadPlf).toBe(15 * 10 + 150); // roof dead + wall dead
+      expect(wallRes.loads.wWallPlf).toBe(120); // 10 ft * 12 psf
+      expect(wallRes.loads.wDeadPlf).toBe(15 * 10 + 120); // roof dead + wall dead
+
+      const brick4Res = resolveHeader({
+        exposure: 'C',
+        span_ft: 8,
+        roof_trib_ft: 10,
+        floor_trib_ft: 0,
+        roof_snow: 40,
+        wall_height_ft: 10,
+        wall_dead_psf: 48,
+      });
+      if (brick4Res.kind === 'ENGINEERED_OK' || brick4Res.kind === 'ENGINEERED_EXCEEDED') {
+        expect(brick4Res.loads.wWallPlf).toBe(480); // 10 ft * 48 psf
+      }
     }
   });
 
