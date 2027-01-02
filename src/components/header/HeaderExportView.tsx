@@ -23,9 +23,9 @@ export function ExportView({ state }: ExportViewProps) {
               Export Report &amp; Schedule
             </h2>
             <p className="field-hint">
-              Full PDF Report generates <strong>1 calculation sheet page per header</strong> (
-              {sortedItems.length} header{sortedItems.length === 1 ? '' : 's'} ={' '}
-              {sortedItems.length} page{sortedItems.length === 1 ? '' : 's'}), sorted by level.
+              Full PDF Report includes <strong>Page 1 summary schedule</strong> plus{' '}
+              <strong>1 calculation sheet per header</strong> ({sortedItems.length} header
+              {sortedItems.length === 1 ? '' : 's'} = {sortedItems.length + 1} pages total), sorted by level.
             </p>
           </div>
 
@@ -37,7 +37,7 @@ export function ExportView({ state }: ExportViewProps) {
               onClick={() => downloadFullReportPdf(state)}
             >
               <FileDown size={16} />
-              Full PDF Report ({sortedItems.length} {sortedItems.length === 1 ? 'Page' : 'Pages'})
+              Full PDF Report ({sortedItems.length + 1} Pages)
             </button>
             <button
               type="button"
@@ -93,23 +93,23 @@ export function ExportView({ state }: ExportViewProps) {
               <tr>
                 <th>Level</th>
                 <th>Mark</th>
-                <th className="center-cell">Qty</th>
-                <th className="center-cell">Exp</th>
-                <th className="num-cell">Span (ft)</th>
-                <th className="num-cell">Roof (ft)</th>
-                <th className="num-cell">Floor (ft)</th>
-                <th className="num-cell">Snow</th>
-                <th>Header (description)</th>
-                <th className="center-cell">Members</th>
-                <th className="center-cell">Trimmers</th>
-                <th className="center-cell">King Studs</th>
+                <th className="center">Qty</th>
+                <th className="center">Exp</th>
+                <th className="num">Span (ft)</th>
+                <th className="num">Roof (ft)</th>
+                <th className="num">Floor (ft)</th>
+                <th className="num">Snow</th>
+                <th>Header</th>
+                <th className="center">Members</th>
+                <th className="center">Trimmers</th>
+                <th className="center">King Studs</th>
               </tr>
             </thead>
             <tbody>
               {!hasItems ? (
                 <tr>
                   <td colSpan={12} style={{ textAlign: 'center', color: 'var(--ink-muted)', padding: '24px' }}>
-                    No openings in schedule yet. Add openings from the Calculator or Schedule tab.
+                    No openings in schedule yet. Add openings from Step 2 — Header Sizing.
                   </td>
                 </tr>
               ) : (
@@ -134,16 +134,16 @@ export function ExportView({ state }: ExportViewProps) {
                       <td style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>
                         {item.level?.trim() || '—'}
                       </td>
-                      <td className="mono-cell" style={{ fontWeight: 700 }}>
+                      <td className="mono" style={{ fontWeight: 700 }}>
                         {item.mark}
                       </td>
-                      <td className="center-cell mono-cell">{item.qty}</td>
-                      <td className="center-cell mono-cell">{item.exposure}</td>
-                      <td className="num-cell">{item.span_ft}</td>
-                      <td className="num-cell">{item.roof_trib_ft}</td>
-                      <td className="num-cell">{item.floor_trib_ft}</td>
-                      <td className="num-cell">{item.roof_snow}</td>
-                      <td className={res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? 'mono-cell' : ''}>
+                      <td className="center mono">{item.qty}</td>
+                      <td className="center mono">{item.exposure}</td>
+                      <td className="num">{item.span_ft}</td>
+                      <td className="num">{item.roof_trib_ft}</td>
+                      <td className="num">{item.floor_trib_ft}</td>
+                      <td className="num">{item.roof_snow}</td>
+                      <td className={res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? 'mono' : ''}>
                         {(res.kind === 'OK' || res.kind === 'ENGINEERED_OK') && res.description}
                         {res.kind === 'ENGINEERING_REQUIRED' && (
                           <strong>ENGINEERING REQUIRED — no prescriptive header for this case</strong>
@@ -156,13 +156,13 @@ export function ExportView({ state }: ExportViewProps) {
                           <div style={{ fontSize: '0.75rem', opacity: 0.8 }}>{item.note}</div>
                         ) : null}
                       </td>
-                      <td className="center-cell mono-cell">
+                      <td className="center mono">
                         {res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? res.members : '—'}
                       </td>
-                      <td className="center-cell mono-cell">
+                      <td className="center mono">
                         {res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? res.trimmers : '—'}
                       </td>
-                      <td className="center-cell mono-cell">
+                      <td className="center mono">
                         {res.kind === 'OK' || res.kind === 'ENGINEERED_OK'
                           ? res.kingStuds
                           : res.kind === 'ENGINEERING_REQUIRED' ||

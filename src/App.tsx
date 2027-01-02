@@ -597,9 +597,11 @@ export function App() {
         <main className="app-main">
           <div className="top-util-bar no-print">
             <div className="criteria-inline-pills" aria-label="Design criteria">
-              <span className="criteria-pill" style={{ color: '#0369a1', borderColor: '#bae6fd', background: '#f0f9ff' }}>
+              <span className="criteria-pill criteria-pill-accent">
                 <ShieldCheck size={12} />
-                {designCriteria.slice(0, 3).join(' · ')}
+                {activeModule === 'header'
+                  ? 'NDS-2018 ASD · 2×6 Exterior & Bearing'
+                  : designCriteria.slice(0, 3).join(' · ')}
               </span>
               <span className="autosave-tag">
                 <span className="autosave-dot" aria-hidden="true" />
@@ -618,7 +620,7 @@ export function App() {
               >
                 <Search size={13} />
                 <span>Jump</span>
-                <kbd style={{ fontSize: '0.65rem', opacity: 0.7, fontFamily: 'var(--font-mono)' }}>⌘K</kbd>
+                <kbd className="kbd-hint">⌘K</kbd>
               </button>
               <button
                 type="button"
@@ -634,32 +636,39 @@ export function App() {
             </div>
           </div>
 
-          <div className="workflow-steps no-print" aria-label="Workflow progress">
-            {(
-              [
-                { key: 'setup' as TabKey, label: '1. Setup', done: Boolean(state.project.name || state.project.projectNumber), warn: false },
-                { key: 'loads' as TabKey, label: '2. Loads', done: windResult.designPressurePsf > 0, warn: false },
-                {
-                  key: 'walls' as TabKey,
-                  label: failingGridCount > 0 ? `3. Grids (${failingGridCount} FAIL)` : '3. Grids',
-                  done: state.gridLines.length > 0 && failingGridCount === 0,
-                  warn: failingGridCount > 0,
-                },
-                { key: 'diaphragm' as TabKey, label: '4. Diaphragm', done: state.gridLines.length > 0, warn: false },
-                { key: 'export' as TabKey, label: 'Export', done: state.gridLines.length > 0 && failingGridCount === 0, warn: false },
-              ] as const
-            ).map((step) => (
-              <button
-                key={step.key}
-                type="button"
-                className={`workflow-step-btn ${activeTab === step.key ? 'active' : step.warn ? 'warn' : step.done ? 'done' : ''}`}
-                onClick={() => goTab(step.key)}
-              >
-                {step.warn ? <AlertTriangle size={12} /> : step.done ? <CheckCircle2 size={12} /> : null}
-                <span>{step.label}</span>
-              </button>
-            ))}
-          </div>
+          {activeTab !== 'select' && (
+            <div className="workflow-steps no-print" aria-label="Workflow progress">
+              {(activeModule === 'header'
+                ? ([
+                    { key: 'setup' as TabKey, label: '1. Setup', done: Boolean(state.project.name || state.project.projectNumber), warn: false },
+                    { key: 'header-sizing' as TabKey, label: `2. Header Sizing (${headerState.items.length})`, done: headerState.items.length > 0, warn: false },
+                    { key: 'header-export' as TabKey, label: 'Export PDF', done: headerState.items.length > 0, warn: false },
+                  ] as const)
+                : ([
+                    { key: 'setup' as TabKey, label: '1. Setup', done: Boolean(state.project.name || state.project.projectNumber), warn: false },
+                    { key: 'loads' as TabKey, label: '2. Loads', done: windResult.designPressurePsf > 0, warn: false },
+                    {
+                      key: 'walls' as TabKey,
+                      label: failingGridCount > 0 ? `3. Grids (${failingGridCount} FAIL)` : '3. Grids',
+                      done: state.gridLines.length > 0 && failingGridCount === 0,
+                      warn: failingGridCount > 0,
+                    },
+                    { key: 'diaphragm' as TabKey, label: '4. Diaphragm', done: state.gridLines.length > 0, warn: false },
+                    { key: 'export' as TabKey, label: 'Export', done: state.gridLines.length > 0 && failingGridCount === 0, warn: false },
+                  ] as const)
+              ).map((step) => (
+                <button
+                  key={step.key}
+                  type="button"
+                  className={`workflow-step-btn ${activeTab === step.key ? 'active' : step.warn ? 'warn' : step.done ? 'done' : ''}`}
+                  onClick={() => goTab(step.key)}
+                >
+                  {step.warn ? <AlertTriangle size={12} /> : step.done ? <CheckCircle2 size={12} /> : null}
+                  <span>{step.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           {toast && (
             <div className="toast-dock no-print" role="status">

@@ -112,7 +112,7 @@ export const DEAD_LOAD_SOURCE_PSF: Record<string, number> = {
 export const DEAD_LOAD_SOURCE_OPTIONS = Object.keys(DEAD_LOAD_SOURCE_PSF);
 
 export const SPECIFIC_GRAVITY_PRESETS = [
-  { label: 'Hem-Fir (Excel default)', value: 0.43 },
+  { label: 'Hem-Fir (SG = 0.43)', value: 0.43 },
   { label: 'Douglas Fir-Larch', value: 0.5 },
   { label: 'Spruce-Pine-Fir (SPF)', value: 0.42 },
   { label: 'Southern Pine', value: 0.55 },

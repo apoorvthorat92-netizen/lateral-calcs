@@ -6,7 +6,6 @@ import {
   formatFeetInches,
   resolveHeader,
 } from './engineered';
-import { HEADER_DATASET } from './lookup';
 import { sortItemsByLevel } from './storage';
 import type { ProjectState, ScheduleItem } from './types';
 
@@ -50,9 +49,7 @@ export function buildScheduleCsv(
 ): string {
   const lines: string[] = [];
 
-  lines.push(
-    ['Header Schedule Selector — US Single-Family Timber Framed (Colorado)'].map(csvCell).join(',')
-  );
+  lines.push(['Header Schedule — Cimarron Engineering'].map(csvCell).join(','));
   lines.push(['Project Number', state.project.projectNumber || ''].map(csvCell).join(','));
   lines.push(['Project Name', state.project.name || ''].map(csvCell).join(','));
   lines.push(['Project Address', state.project.address || ''].map(csvCell).join(','));
@@ -60,7 +57,6 @@ export function buildScheduleCsv(
   lines.push(['Heated Roof Snow Load (psf)', state.project.heatedSnow].map(csvCell).join(','));
   lines.push(['Unheated Roof Snow Load (psf)', state.project.unheatedSnow].map(csvCell).join(','));
   lines.push(['Export Date', exportDate].map(csvCell).join(','));
-  lines.push(['Data Version', HEADER_DATASET.meta.version].map(csvCell).join(','));
   lines.push('');
   lines.push(['Design Criteria'].map(csvCell).join(','));
   for (const criterion of DESIGN_CRITERIA) {
@@ -216,18 +212,6 @@ export function buildScheduleCsv(
       );
     }
   }
-
-  lines.push('');
-  lines.push(
-    ['Designed by:', '____________________________', 'Date:', '______________']
-      .map(csvCell)
-      .join(',')
-  );
-  lines.push(
-    ['Checked by:', '____________________________', 'Date:', '______________']
-      .map(csvCell)
-      .join(',')
-  );
 
   return lines.join('\r\n');
 }
@@ -892,7 +876,6 @@ export function downloadSchedulePdf(state: ProjectState): void {
   const dateStr = formatExportDate();
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 36;
 
   doc.setFont('helvetica', 'bold');
@@ -903,16 +886,9 @@ export function downloadSchedulePdf(state: ProjectState): void {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(80, 92, 106);
-  doc.text(
-    'US Single-Family, Timber Framed (Colorado)  •  0–70 psf Lookup / 80–150 psf NDS-2018 ASD',
-    margin,
-    56
-  );
+  doc.text('Cimarron Engineering  •  Header Schedule Summary', margin, 56);
 
   doc.text(`Date: ${dateStr}`, pageWidth - margin, 42, { align: 'right' });
-  doc.text(`Data Version: ${HEADER_DATASET.meta.version}`, pageWidth - margin, 56, {
-    align: 'right',
-  });
 
   doc.setDrawColor(200, 196, 188);
   doc.setLineWidth(1);
@@ -1095,25 +1071,6 @@ export function downloadSchedulePdf(state: ProjectState): void {
           data.cell.styles.textColor = [146, 64, 14];
         }
       }
-    },
-    didDrawPage() {
-      const sigY = pageHeight - 40;
-      doc.setDrawColor(130, 138, 148);
-      doc.setLineWidth(0.7);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.2);
-      doc.setTextColor(45, 55, 68);
-
-      doc.text('Designed by:', margin, sigY);
-      doc.line(margin + 56, sigY + 2, margin + 235, sigY + 2);
-      doc.text('Date:', margin + 247, sigY);
-      doc.line(margin + 272, sigY + 2, margin + 350, sigY + 2);
-
-      const rightStart = pageWidth / 2 + 20;
-      doc.text('Checked by:', rightStart, sigY);
-      doc.line(rightStart + 54, sigY + 2, rightStart + 233, sigY + 2);
-      doc.text('Date:', rightStart + 245, sigY);
-      doc.line(rightStart + 270, sigY + 2, pageWidth - margin, sigY + 2);
     },
   });
 

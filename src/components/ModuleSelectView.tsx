@@ -38,45 +38,22 @@ export function ModuleSelectView({
           <button
             type="button"
             id="select-module-lateral"
-            className="sheet-block"
-            style={{
-              textAlign: 'left',
-              padding: 22,
-              cursor: 'pointer',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              borderColor: 'var(--border-strong)',
-              transition: 'border-color 150ms ease, transform 150ms ease',
-            }}
+            className="module-card module-card-lateral"
             onClick={onSelectLateral}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: 40,
-                  height: 40,
-                  borderRadius: 10,
-                  background: '#e0f2fe',
-                  color: '#0284c7',
-                }}
-              >
+            <div className="module-card-top">
+              <span className="module-card-icon lateral">
                 <Layers size={20} />
               </span>
-              <span className="status-badge ok">{gridCount} grid{gridCount === 1 ? '' : 's'}</span>
+              <span className="status-badge info">{gridCount} grid{gridCount === 1 ? '' : 's'}</span>
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--ink)' }}>
-                Lateral Calcs
-              </h3>
+              <h3 className="module-card-title">Lateral Calcs</h3>
               <p className="field-hint" style={{ marginTop: 4 }}>
                 ASCE 7 wind &amp; seismic loads, SDPWS perforated &amp; segmented shear walls, HDUE hold-downs, diaphragm chords, and plan-check PDF schedules.
               </p>
             </div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#0284c7', fontWeight: 700, fontSize: '0.84rem', marginTop: 'auto' }}>
+            <div className="module-card-cta lateral">
               Open Lateral Calcs <ArrowRight size={15} />
             </div>
           </button>
@@ -84,45 +61,22 @@ export function ModuleSelectView({
           <button
             type="button"
             id="select-module-header"
-            className="sheet-block"
-            style={{
-              textAlign: 'left',
-              padding: 22,
-              cursor: 'pointer',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              borderColor: 'var(--border-strong)',
-              transition: 'border-color 150ms ease, transform 150ms ease',
-            }}
+            className="module-card module-card-header"
             onClick={onSelectHeader}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: 40,
-                  height: 40,
-                  borderRadius: 10,
-                  background: '#ffedd5',
-                  color: '#c2410c',
-                }}
-              >
+            <div className="module-card-top">
+              <span className="module-card-icon header">
                 <Calculator size={20} />
               </span>
               <span className="status-badge ok">{headerCount} header{headerCount === 1 ? '' : 's'}</span>
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--ink)' }}>
-                Header Calcs
-              </h3>
+              <h3 className="module-card-title">Header Calcs</h3>
               <p className="field-hint" style={{ marginTop: 4 }}>
                 2×6 exterior &amp; bearing header schedule (0–70 psf prescriptive schedule, 80–150 psf NDS-2018 ASD), king studs, trimmers, and auto-sized DXF openings.
               </p>
             </div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#c2410c', fontWeight: 700, fontSize: '0.84rem', marginTop: 'auto' }}>
+            <div className="module-card-cta header">
               Open Header Calcs <ArrowRight size={15} />
             </div>
           </button>
