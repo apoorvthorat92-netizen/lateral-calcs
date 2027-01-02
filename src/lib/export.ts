@@ -36,9 +36,7 @@ function drawHeader(doc: jsPDF, state: LateralProjectState, subtitle: string, pa
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
-  const titlePrefix = state.project.firmName?.trim()
-    ? `${state.project.firmName.trim().toUpperCase()} — `
-    : '';
+  const titlePrefix = 'CIMARRON ENGINEERING — ';
   doc.text(`${titlePrefix}LATERAL CALCS`, 14, 8.5);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.2);

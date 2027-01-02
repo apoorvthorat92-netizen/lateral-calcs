@@ -142,25 +142,6 @@ export function ProjectSetupView({
                 />
               </div>
             </div>
-            <div className="grid-4" style={{ marginTop: 12 }}>
-              <div className="field-group" style={{ gridColumn: 'span 2' }}>
-                <label htmlFor="proj-firm" className="field-label">
-                  Firm Name (Optional PDF Header)
-                </label>
-                <input
-                  id="proj-firm"
-                  className="text-input"
-                  value={project.firmName ?? ''}
-                  onChange={(e) =>
-                    onChange((p) => ({
-                      ...p,
-                      project: { ...p.project, firmName: e.target.value },
-                    }))
-                  }
-                  placeholder="Optional firm name"
-                />
-              </div>
-            </div>
           </div>
 
           <div className="divider" />
