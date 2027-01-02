@@ -1410,9 +1410,9 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   border-color: var(--accent-sky);
 }
 .snow-toggle-btn.active.heated {
-  border-color: #ea580c;
-  background: rgba(234, 88, 12, 0.09);
-  color: #c2410c;
+  border-color: #0284c7;
+  background: rgba(2, 132, 199, 0.1);
+  color: #0369a1;
 }
 .snow-toggle-btn.active.unheated {
   border-color: #0284c7;
@@ -1497,10 +1497,15 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   color: var(--ink-muted);
 }
 .result-header-value {
-  margin-top: 2px;
-  font-size: 1.38rem;
+  display: inline-block;
+  margin-top: 4px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: rgba(234, 88, 12, 0.12);
+  border: 1.5px solid #fb923c;
+  font-size: 1.42rem;
   font-weight: 800;
-  color: var(--ink);
+  color: #ea580c;
   font-family: var(--font-mono);
   letter-spacing: -0.01em;
 }
