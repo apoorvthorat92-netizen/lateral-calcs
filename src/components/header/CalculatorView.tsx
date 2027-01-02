@@ -27,7 +27,7 @@ import {
   resolveHeader,
 } from '../../lib/header/engineered';
 import { downloadFullReportPdf, downloadScheduleCsv, downloadSchedulePdf } from '../../lib/header/export';
-import { sortItemsByLevel } from '../../lib/header/storage';
+import { nextSuggestedMark, sortItemsByLevel } from '../../lib/header/storage';
 import type { ProjectInfo, ProjectState, ScheduleItem, SnowType } from '../../lib/header/types';
 import type { AnalyzedDxfPlan } from '../../lib/dxf';
 import type { StoryLevel } from '../../lib/types';
@@ -86,7 +86,8 @@ export function CalculatorView({
   const spanSelectRef = useRef<HTMLSelectElement>(null);
 
   const exposure = project.defaultExposure;
-  const mark = customMark ?? suggestedMark;
+  const levelSuggestedMark = nextSuggestedMark(items, level);
+  const mark = customMark ?? (levelSuggestedMark || suggestedMark);
   const activeSnow = snowType === 'heated' ? project.heatedSnow : project.unheatedSnow;
   const trimmerCutLengthIn = computeTrimmerCutLengthIn(openingHeightIn);
   const kingStudCutLengthIn = Math.max(0, floorToFloorFt * 12 - 4.5); // Floor-to-floor minus 1.5" bottom + 3" double top plate
@@ -293,7 +294,10 @@ export function CalculatorView({
                   id="calc-level"
                   className="select-input"
                   value={level}
-                  onChange={(e) => setLevel(e.target.value)}
+                  onChange={(e) => {
+                    setLevel(e.target.value);
+                    setCustomMark(null);
+                  }}
                 >
                   {allowedLevels.map((lv) => (
                     <option key={lv} value={lv}>

@@ -35,9 +35,9 @@ export const MAX_PRESCRIPTIVE_SNOW = 70;
 
 export const DEFAULT_INPUT: LookupInput = {
   exposure: 'C',
-  span_ft: 18,
-  roof_trib_ft: 10,
-  floor_trib_ft: 20,
+  span_ft: 3,
+  roof_trib_ft: 0,
+  floor_trib_ft: 0,
   roof_snow: 30,
 };
 
