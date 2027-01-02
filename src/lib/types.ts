@@ -96,6 +96,13 @@ export interface ShearCapacityInputs {
   unblockedFieldNail: FieldNailSpacing;
 }
 
+export interface PerfWallSegment {
+  id: string;
+  kind: 'pier' | 'opening';
+  lengthFt: number;
+  openingHeightFt?: number; // used when kind === 'opening'
+}
+
 export interface PerfWallRow {
   id: string;
   swCode: ShearWallCode;
@@ -104,6 +111,7 @@ export interface PerfWallRow {
   shortestSegFt: number;
   wallHeightFt: number;
   openingHeightFt: number;
+  segments?: PerfWallSegment[]; // optional explicit left-to-right piers & openings
   deadLoadPlf?: number; // Permanent dead load bearing on wall (default 0 plf conservative)
   windUpliftPlf?: number; // Concurrent ASD roof wind uplift (0.6W, plf) deducted when wind governs
   tensionAboveLb?: number; // Hold-down tension carried down from stacked wall above (lb)

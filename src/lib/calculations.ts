@@ -28,6 +28,7 @@ import type {
   GridLineItem,
   LrpItem,
   PerfWallRow,
+  PerfWallSegment,
   SdpwsEdition,
   SeismicInputs,
   SegWallRow,
@@ -509,6 +510,49 @@ export interface GridLineResult {
   wallHoldDowns: WallHoldDownResult[];
   holdDown: HoldDownResult;
   codeWarnings: string[];
+}
+
+/**
+ * Derives SDPWS §4.3.3.5 perforated shear wall summary dimensions from an
+ * explicit left-to-right list of piers and openings:
+ * - Total Length (L) = sum of all segments (piers + openings)
+ * - Full-Height Length (ΣLi) = sum of all pier lengths
+ * - Min Pier (bmin) = narrowest pier length (> 0)
+ * - Opening Height (max h0) = tallest opening height among openings
+ */
+export function derivePerfWallFromSegments(segments: PerfWallSegment[]): {
+  perfLengthFt: number;
+  fullHeightLengthFt: number;
+  shortestSegFt: number;
+  openingHeightFt: number;
+} {
+  let perfLengthFt = 0;
+  let fullHeightLengthFt = 0;
+  let shortestSegFt = Infinity;
+  let openingHeightFt = 0;
+
+  for (const seg of segments) {
+    const len = Math.max(0, seg.lengthFt || 0);
+    perfLengthFt += len;
+    if (seg.kind === 'pier') {
+      fullHeightLengthFt += len;
+      if (len > 0 && len < shortestSegFt) {
+        shortestSegFt = len;
+      }
+    } else if (seg.kind === 'opening') {
+      const h = Math.max(0, seg.openingHeightFt || 0);
+      if (h > openingHeightFt) {
+        openingHeightFt = h;
+      }
+    }
+  }
+
+  return {
+    perfLengthFt: Number(perfLengthFt.toFixed(2)),
+    fullHeightLengthFt: Number(fullHeightLengthFt.toFixed(2)),
+    shortestSegFt: Number.isFinite(shortestSegFt) ? Number(shortestSegFt.toFixed(2)) : 0,
+    openingHeightFt: Number(openingHeightFt.toFixed(2)),
+  };
 }
 
 export function calcGridLine(

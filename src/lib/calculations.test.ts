@@ -10,6 +10,7 @@ import {
   calcShearCapacities,
   calcWindPressure,
   computeAxisTributaries,
+  derivePerfWallFromSegments,
   getFoundationCheck,
 } from './calculations';
 import { createDefaultState } from './constants';
@@ -506,5 +507,20 @@ describe('SDPWS 2021 & ASCE 7-16 code checks', () => {
     // Collectors: GRID A has surplus (0 drag), GRID B has 800 lb shortfall
     expect(d.collectors[0].collectorForceLb).toBe(0);
     expect(d.collectors[1].collectorForceLb).toBeCloseTo(800, 2);
+  });
+});
+
+describe('derivePerfWallFromSegments', () => {
+  it('computes total length, full-height length, narrowest pier, and tallest opening for unequal piers & multiple openings', () => {
+    const derived = derivePerfWallFromSegments([
+      { id: '1', kind: 'pier', lengthFt: 6 },
+      { id: '2', kind: 'opening', lengthFt: 5, openingHeightFt: 6 },
+      { id: '3', kind: 'pier', lengthFt: 4 },
+      { id: '4', kind: 'opening', lengthFt: 4, openingHeightFt: 6.67 },
+    ]);
+    expect(derived.perfLengthFt).toBeCloseTo(19, 2);
+    expect(derived.fullHeightLengthFt).toBeCloseTo(10, 2);
+    expect(derived.shortestSegFt).toBeCloseTo(4, 2);
+    expect(derived.openingHeightFt).toBeCloseTo(6.67, 2);
   });
 });

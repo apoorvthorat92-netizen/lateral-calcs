@@ -11,6 +11,7 @@ import {
   calcBoundaryPost,
   calcGridLine,
   calcLrp,
+  derivePerfWallFromSegments,
   getFoundationCheck,
   type SeismicResult,
   type ShearCapacityTableResult,
@@ -25,6 +26,7 @@ import type {
   LrpItem,
   OverturningSource,
   PerfWallRow,
+  PerfWallSegment,
   SegWallRow,
   ShearWallCode,
   StoryLevel,
@@ -1256,19 +1258,59 @@ export function ShearWallsView({
                             ))}
                           </select>
                         </div>
-                        <button
-                          type="button"
-                          className="btn btn-danger-ghost btn-sm"
-                          onClick={() =>
-                            updateGridLine(activeGl.id, (g) => ({
-                              ...g,
-                              perfWalls: g.perfWalls.filter((w) => w.id !== row.id),
-                            }))
-                          }
-                          title={`Remove P${idx + 1}`}
-                        >
-                          <Trash2 size={14} /> Remove
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() =>
+                              updateGridLine(activeGl.id, (g) => ({
+                                ...g,
+                                perfWalls: g.perfWalls.map((w) => {
+                                  if (w.id !== row.id) return w;
+                                  if (w.segments && w.segments.length > 0) {
+                                    return { ...w, segments: undefined };
+                                  }
+                                  const openLen = Math.max(0, w.perfLengthFt - w.fullHeightLengthFt);
+                                  const halfPier = Math.max(1, Number((w.fullHeightLengthFt / 2).toFixed(2)));
+                                  const seeded: PerfWallSegment[] =
+                                    openLen > 0
+                                      ? [
+                                          { id: createId('ps'), kind: 'pier', lengthFt: halfPier },
+                                          {
+                                            id: createId('ps'),
+                                            kind: 'opening',
+                                            lengthFt: Number(openLen.toFixed(2)),
+                                            openingHeightFt: w.openingHeightFt || 6,
+                                          },
+                                          { id: createId('ps'), kind: 'pier', lengthFt: halfPier },
+                                        ]
+                                      : [{ id: createId('ps'), kind: 'pier', lengthFt: Math.max(1, w.perfLengthFt) }];
+                                  return {
+                                    ...w,
+                                    segments: seeded,
+                                    ...derivePerfWallFromSegments(seeded),
+                                  };
+                                }),
+                              }))
+                            }
+                            title="Define unequal left/right piers and multiple openings left-to-right"
+                          >
+                            {row.segments && row.segments.length > 0 ? 'Simple Totals' : '+ Piers / Openings'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger-ghost btn-sm"
+                            onClick={() =>
+                              updateGridLine(activeGl.id, (g) => ({
+                                ...g,
+                                perfWalls: g.perfWalls.filter((w) => w.id !== row.id),
+                              }))
+                            }
+                            title={`Remove P${idx + 1}`}
+                          >
+                            <Trash2 size={14} /> Remove
+                          </button>
+                        </div>
                       </div>
 
                       <div className="wall-card-inputs">
@@ -1388,6 +1430,183 @@ export function ShearWallsView({
                           />
                         </div>
                       </div>
+
+                      {row.segments && row.segments.length > 0 && (
+                        <div
+                          style={{
+                            border: '1px solid var(--border)',
+                            borderRadius: 8,
+                            padding: '10px 12px',
+                            background: 'var(--surface-subtle)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
+                              Piers &amp; Openings (Left → Right) — auto-updates totals above
+                            </span>
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    perfWalls: g.perfWalls.map((w) => {
+                                      if (w.id !== row.id) return w;
+                                      const next: PerfWallSegment[] = [
+                                        ...(w.segments ?? []),
+                                        { id: createId('ps'), kind: 'pier', lengthFt: 4 },
+                                      ];
+                                      return { ...w, segments: next, ...derivePerfWallFromSegments(next) };
+                                    }),
+                                  }))
+                                }
+                              >
+                                <Plus size={12} /> Pier
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() =>
+                                  updateGridLine(activeGl.id, (g) => ({
+                                    ...g,
+                                    perfWalls: g.perfWalls.map((w) => {
+                                      if (w.id !== row.id) return w;
+                                      const next: PerfWallSegment[] = [
+                                        ...(w.segments ?? []),
+                                        {
+                                          id: createId('ps'),
+                                          kind: 'opening',
+                                          lengthFt: 4,
+                                          openingHeightFt: w.openingHeightFt || 6,
+                                        },
+                                      ];
+                                      return { ...w, segments: next, ...derivePerfWallFromSegments(next) };
+                                    }),
+                                  }))
+                                }
+                              >
+                                <Plus size={12} /> Opening
+                              </button>
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                            {row.segments.map((seg, sIdx) => (
+                              <div
+                                key={seg.id}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  padding: '5px 8px',
+                                  borderRadius: 6,
+                                  border: seg.kind === 'pier' ? '1px solid #7dd3fc' : '1px dashed #94a3b8',
+                                  background: 'var(--surface)',
+                                  fontSize: '0.74rem',
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    fontWeight: 700,
+                                    color: seg.kind === 'pier' ? '#0369a1' : 'var(--ink-muted)',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {seg.kind === 'pier' ? `Pier ${sIdx + 1}` : `Open ${sIdx + 1}`}
+                                </span>
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  min="0"
+                                  className="compact-input"
+                                  style={{ width: 54, minWidth: 46, padding: '3px 5px' }}
+                                  title="Width (ft)"
+                                  aria-label={`${seg.kind} ${sIdx + 1} width (ft)`}
+                                  value={seg.lengthFt}
+                                  onFocus={() => {
+                                    setHoveredWallKey(`perf-${row.id}`);
+                                    setHighlightedField(seg.kind === 'pier' ? 'fullLen' : 'openH');
+                                  }}
+                                  onBlur={() => setHighlightedField(null)}
+                                  onChange={(e) =>
+                                    updateGridLine(activeGl.id, (g) => ({
+                                      ...g,
+                                      perfWalls: g.perfWalls.map((w) => {
+                                        if (w.id !== row.id) return w;
+                                        const next = (w.segments ?? []).map((s) =>
+                                          s.id === seg.id
+                                            ? { ...s, lengthFt: Math.max(0, Number(e.target.value) || 0) }
+                                            : s
+                                        );
+                                        return { ...w, segments: next, ...derivePerfWallFromSegments(next) };
+                                      }),
+                                    }))
+                                  }
+                                />
+                                <span style={{ color: 'var(--ink-muted)' }}>ft</span>
+                                {seg.kind === 'opening' && (
+                                  <>
+                                    <span style={{ color: 'var(--ink-muted)' }}>×</span>
+                                    <input
+                                      type="number"
+                                      step="0.5"
+                                      min="0"
+                                      className="compact-input"
+                                      style={{ width: 52, minWidth: 44, padding: '3px 5px' }}
+                                      title="Opening height (ft)"
+                                      aria-label={`Opening ${sIdx + 1} height (ft)`}
+                                      value={seg.openingHeightFt ?? row.openingHeightFt ?? 6}
+                                      onFocus={() => {
+                                        setHoveredWallKey(`perf-${row.id}`);
+                                        setHighlightedField('openH');
+                                      }}
+                                      onBlur={() => setHighlightedField(null)}
+                                      onChange={(e) =>
+                                        updateGridLine(activeGl.id, (g) => ({
+                                          ...g,
+                                          perfWalls: g.perfWalls.map((w) => {
+                                            if (w.id !== row.id) return w;
+                                            const next = (w.segments ?? []).map((s) =>
+                                              s.id === seg.id
+                                                ? { ...s, openingHeightFt: Math.max(0, Number(e.target.value) || 0) }
+                                                : s
+                                            );
+                                            return { ...w, segments: next, ...derivePerfWallFromSegments(next) };
+                                          }),
+                                        }))
+                                      }
+                                    />
+                                    <span style={{ color: 'var(--ink-muted)' }}>H</span>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn-danger-ghost"
+                                  style={{ padding: '2px 4px' }}
+                                  disabled={(row.segments?.length ?? 0) <= 1}
+                                  title="Remove segment"
+                                  onClick={() =>
+                                    updateGridLine(activeGl.id, (g) => ({
+                                      ...g,
+                                      perfWalls: g.perfWalls.map((w) => {
+                                        if (w.id !== row.id) return w;
+                                        const next = (w.segments ?? []).filter((s) => s.id !== seg.id);
+                                        return { ...w, segments: next, ...derivePerfWallFromSegments(next) };
+                                      }),
+                                    }))
+                                  }
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       <div className="wall-card-metrics">
                         <span className="wall-metric">

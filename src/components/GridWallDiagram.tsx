@@ -1,5 +1,5 @@
 import type { GridLineResult, WallHoldDownResult } from '../lib/calculations';
-import type { GridLineItem } from '../lib/types';
+import type { GridLineItem, PerfWallSegment } from '../lib/types';
 
 export type WallHighlightField = 'totalLen' | 'fullLen' | 'minPier' | 'wallH' | 'openH';
 
@@ -24,6 +24,7 @@ interface DrawableWall {
   wallHFt: number;
   openHFt: number;
   openLenFt: number;
+  segments?: PerfWallSegment[];
   pxW: number;
   pxH: number;
   x: number;
@@ -63,6 +64,7 @@ export function GridWallDiagram({
         wallHFt,
         openHFt,
         openLenFt,
+        segments: pw.segments && pw.segments.length > 0 ? pw.segments : undefined,
         holdDown: hdByKey.get(key),
       };
     }),
@@ -341,6 +343,118 @@ export function GridWallDiagram({
                     strokeWidth={hiWallH || hiTotal ? 2.6 : 1.9}
                   />
 
+                  {wall.segments && wall.segments.length > 0 ? (() => {
+                    const segSum = Math.max(
+                      wall.segments.reduce((s, seg) => s + Math.max(0, seg.lengthFt || 0), 0),
+                      1
+                    );
+                    const minPierLen = Math.min(
+                      ...wall.segments
+                        .filter((s) => s.kind === 'pier' && s.lengthFt > 0)
+                        .map((s) => s.lengthFt),
+                      Infinity
+                    );
+                    let sx = wall.x;
+                    return wall.segments.map((seg) => {
+                      const len = Math.max(0, seg.lengthFt || 0);
+                      const sw = (len / segSum) * wall.pxW;
+                      const segX = sx;
+                      sx += sw;
+                      if (sw < 0.5) return null;
+
+                      if (seg.kind === 'pier') {
+                        const isMinPier =
+                          Number.isFinite(minPierLen) && Math.abs(len - minPierLen) < 0.001;
+                        const highlightPier = hiFull || (hiMinPier && isMinPier);
+                        return (
+                          <g key={seg.id}>
+                            <rect
+                              x={segX}
+                              y={topY}
+                              width={sw}
+                              height={wall.pxH}
+                              fill={highlightPier ? Y_TINT : 'url(#wsp-hatch-perf)'}
+                              stroke={highlightPier ? Y_STROKE : '#0284c7'}
+                              strokeWidth={highlightPier ? 2.4 : 1.1}
+                            />
+                            {sw >= 26 && (
+                              <>
+                                <text
+                                  x={segX + sw / 2}
+                                  y={topY + wall.pxH / 2 - 2}
+                                  fontSize="8.8"
+                                  fontWeight="700"
+                                  fill={highlightPier ? Y_INK : '#0c4a6e'}
+                                  textAnchor="middle"
+                                >
+                                  {wall.swCode}
+                                </text>
+                                <text
+                                  x={segX + sw / 2}
+                                  y={topY + wall.pxH / 2 + 9.5}
+                                  fontSize="8.2"
+                                  fontWeight={highlightPier ? 800 : 600}
+                                  fill={highlightPier ? Y_INK : '#334155'}
+                                  textAnchor="middle"
+                                >
+                                  {len.toFixed(1)}′
+                                </text>
+                              </>
+                            )}
+                          </g>
+                        );
+                      }
+
+                      // Opening segment
+                      const oH = Math.min(wall.wallHFt - 0.5, Math.max(0.5, seg.openingHeightFt || wall.openHFt || 6));
+                      const oPxH = (oH / wall.wallHFt) * wall.pxH;
+                      return (
+                        <g key={seg.id}>
+                          <rect
+                            x={segX}
+                            y={baseY - oPxH}
+                            width={sw}
+                            height={oPxH}
+                            fill={hiOpenH ? Y_TINT : '#ffffff'}
+                            stroke={hiOpenH ? Y_STROKE : '#64748b'}
+                            strokeWidth={hiOpenH ? 2.4 : 1.3}
+                            strokeDasharray={hiOpenH ? undefined : '4 3'}
+                          />
+                          <line
+                            x1={segX}
+                            y1={baseY - oPxH}
+                            x2={segX + sw}
+                            y2={baseY}
+                            stroke={hiOpenH ? Y_STROKE : '#cbd5e1'}
+                            strokeWidth="0.9"
+                            strokeOpacity={hiOpenH ? 0.55 : 1}
+                          />
+                          <line
+                            x1={segX + sw}
+                            y1={baseY - oPxH}
+                            x2={segX}
+                            y2={baseY}
+                            stroke={hiOpenH ? Y_STROKE : '#cbd5e1'}
+                            strokeWidth="0.9"
+                            strokeOpacity={hiOpenH ? 0.55 : 1}
+                          />
+                          {sw >= 42 && (
+                            <text
+                              x={segX + sw / 2}
+                              y={baseY - oPxH / 2 + 3.2}
+                              fontSize="8"
+                              fontWeight={hiOpenH ? 800 : 600}
+                              fill={hiOpenH ? Y_INK : '#475569'}
+                              textAnchor="middle"
+                            >
+                              {len.toFixed(1)}′×{oH.toFixed(1)}′
+                            </text>
+                          )}
+                        </g>
+                      );
+                    });
+                  })() : (
+                  <>
                   {/* Left Pier */}
                   {leftW > 0.5 && (
                     <>
@@ -518,6 +632,8 @@ export function GridWallDiagram({
                         </text>
                       )}
                     </>
+                  )}
+                  </>
                   )}
 
                   {/* Dedicated Bright Yellow Height Highlight when Wall H is focused */}
