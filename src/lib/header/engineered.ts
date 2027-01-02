@@ -636,6 +636,7 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
 export function resolveHeader(input: LookupInput): UnifiedLookupResult {
   if (
     input.roof_snow > 70 ||
+    input.roof_snow % 10 !== 0 ||
     input.roof_trib_ft > 25 ||
     input.floor_trib_ft > 25 ||
     (input.wall_height_ft ?? 0) > 0 ||

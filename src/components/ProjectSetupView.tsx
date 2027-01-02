@@ -7,7 +7,6 @@ import {
   SDPWS_LABELS,
   STORY_OPTIONS,
 } from '../lib/constants';
-import { ALL_SNOW_OPTIONS } from '../lib/header/constants';
 import type {
   BuildingCodeEdition,
   LateralProjectState,
@@ -246,53 +245,41 @@ export function ProjectSetupView({
                 <label htmlFor="setup-heated-snow" className="field-label">
                   Heated Roof Snow (psf)
                 </label>
-                <select
+                <input
                   id="setup-heated-snow"
-                  className="select-input mono"
-                  value={
-                    project.heatedSnowPsf ??
-                    Math.min(150, Math.max(0, Math.round(state.seismic.baseSnowPsf / 10) * 10))
-                  }
+                  type="number"
+                  min={0}
+                  step="any"
+                  className="text-input mono"
+                  value={project.heatedSnowPsf ?? state.seismic.baseSnowPsf}
                   onChange={(e) => {
-                    const val = Number(e.target.value);
+                    const val = Math.max(0, Number(e.target.value) || 0);
                     onChange((p) => ({
                       ...p,
                       project: { ...p.project, heatedSnowPsf: val },
                     }));
                   }}
-                >
-                  {ALL_SNOW_OPTIONS.map((v) => (
-                    <option key={v} value={v}>
-                      {v} psf
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
               <div className="field-group">
                 <label htmlFor="setup-unheated-snow" className="field-label">
                   Unheated Roof Snow (psf)
                 </label>
-                <select
+                <input
                   id="setup-unheated-snow"
-                  className="select-input mono"
-                  value={
-                    project.unheatedSnowPsf ??
-                    Math.min(150, Math.max(0, Math.round(state.seismic.baseSnowPsf / 10) * 10))
-                  }
+                  type="number"
+                  min={0}
+                  step="any"
+                  className="text-input mono"
+                  value={project.unheatedSnowPsf ?? state.seismic.baseSnowPsf}
                   onChange={(e) => {
-                    const val = Number(e.target.value);
+                    const val = Math.max(0, Number(e.target.value) || 0);
                     onChange((p) => ({
                       ...p,
                       project: { ...p.project, unheatedSnowPsf: val },
                     }));
                   }}
-                >
-                  {ALL_SNOW_OPTIONS.map((v) => (
-                    <option key={v} value={v}>
-                      {v} psf
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             </div>
           </div>
