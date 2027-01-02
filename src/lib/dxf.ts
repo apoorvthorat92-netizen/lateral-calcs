@@ -819,6 +819,7 @@ export interface AutoDesignResult {
   failingCount: number;
   deadLoadSummary?: string;
   detectedHeaders: ScheduleItem[];
+  levelPlans?: Partial<Record<StoryLevel, AnalyzedDxfPlan>>;
 }
 
 /**
@@ -1169,6 +1170,7 @@ export function buildAutoDesignedState(
     failingCount,
     deadLoadSummary: summaryParts.length > 0 ? summaryParts.join(' · ') : undefined,
     detectedHeaders,
+    levelPlans,
   };
 }
 

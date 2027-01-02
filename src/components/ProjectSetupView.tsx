@@ -12,6 +12,7 @@ import type {
   LateralProjectState,
   StoryCount,
 } from '../lib/types';
+import type { AnalyzedDxfPlan } from '../lib/dxf';
 import type { ScheduleItem } from '../lib/header/types';
 
 interface ProjectSetupViewProps {
@@ -19,7 +20,10 @@ interface ProjectSetupViewProps {
   windPressurePsf: number;
   sgFactor: number;
   onChange: (updater: (prev: LateralProjectState) => LateralProjectState) => void;
-  onHeadersDetected?: (headers: ScheduleItem[]) => void;
+  onHeadersDetected?: (
+    headers: ScheduleItem[],
+    levelPlans?: Partial<Record<import('../lib/types').StoryLevel, AnalyzedDxfPlan>>
+  ) => void;
   onNext: () => void;
 }
 
@@ -243,8 +247,8 @@ export function ProjectSetupView({
           onClose={() => setShowDxfModal(false)}
           onApply={(res) => {
             onChange(() => res.nextState);
-            if (res.detectedHeaders.length > 0 && onHeadersDetected) {
-              onHeadersDetected(res.detectedHeaders);
+            if (onHeadersDetected && (res.detectedHeaders.length > 0 || res.levelPlans)) {
+              onHeadersDetected(res.detectedHeaders, res.levelPlans);
             }
             setShowDxfModal(false);
             setDxfSummary(

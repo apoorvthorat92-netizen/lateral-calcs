@@ -65,7 +65,8 @@ import {
   saveRecentProject,
   type RecentProjectEntry,
 } from './lib/storage';
-import type { LateralProjectState } from './lib/types';
+import type { AnalyzedDxfPlan } from './lib/dxf';
+import type { LateralProjectState, StoryLevel } from './lib/types';
 
 type TabKey =
   | 'setup'
@@ -171,13 +172,39 @@ export function App() {
     state.seismic.baseSnowPsf,
   ]);
 
-  const handleHeadersDetected = useCallback((headers: HeaderScheduleItem[]) => {
-    setHeaderState((prev) => ({ ...prev, items: headers }));
-    setToast({
-      kind: 'ok',
-      text: `Auto-sized ${headers.length} header${headers.length === 1 ? '' : 's'} from DXF openings!`,
-    });
-  }, []);
+  const DXF_PLANS_KEY = 'lateral-calcs-dxf-plans-v1';
+  const [dxfPlans, setDxfPlans] = useState<Partial<Record<StoryLevel, AnalyzedDxfPlan>>>(() => {
+    try {
+      const raw = window.localStorage.getItem(DXF_PLANS_KEY);
+      return raw ? (JSON.parse(raw) as Partial<Record<StoryLevel, AnalyzedDxfPlan>>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DXF_PLANS_KEY, JSON.stringify(dxfPlans));
+    } catch {
+      // ignore quota errors
+    }
+  }, [dxfPlans]);
+
+  const handleHeadersDetected = useCallback(
+    (headers: HeaderScheduleItem[], levelPlans?: Partial<Record<StoryLevel, AnalyzedDxfPlan>>) => {
+      if (levelPlans) {
+        setDxfPlans(levelPlans);
+      }
+      if (headers.length > 0) {
+        setHeaderState((prev) => ({ ...prev, items: headers }));
+        setToast({
+          kind: 'ok',
+          text: `Auto-sized ${headers.length} header${headers.length === 1 ? '' : 's'} from DXF openings!`,
+        });
+      }
+    },
+    []
+  );
 
   const handleAddHeader = useCallback((entry: Omit<HeaderScheduleItem, 'id'>) => {
     setHeaderState((prev) => ({
@@ -694,6 +721,7 @@ export function App() {
             <CalculatorView
               project={headerState.project}
               items={headerState.items}
+              dxfPlans={dxfPlans}
               allowedLevels={
                 state.seismic.stories === 'Three Stories'
                   ? ['First Story', 'Second Story', 'Third Story']

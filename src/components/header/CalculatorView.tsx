@@ -29,12 +29,16 @@ import {
 import { downloadFullReportPdf, downloadScheduleCsv, downloadSchedulePdf } from '../../lib/header/export';
 import { sortItemsByLevel } from '../../lib/header/storage';
 import type { ProjectInfo, ProjectState, ScheduleItem, SnowType } from '../../lib/header/types';
+import type { AnalyzedDxfPlan } from '../../lib/dxf';
+import type { StoryLevel } from '../../lib/types';
 import { HeaderDiagram } from './HeaderDiagram';
+import { HeaderPlanDiagram } from './HeaderPlanDiagram';
 
 interface CalculatorViewProps {
   project: ProjectInfo;
   items: ScheduleItem[];
   allowedLevels?: string[];
+  dxfPlans?: Partial<Record<StoryLevel, AnalyzedDxfPlan>>;
   spanFt: number;
   snowType: SnowType;
   suggestedMark: string;
@@ -55,6 +59,7 @@ export function CalculatorView({
   project,
   items,
   allowedLevels = DEFAULT_ALLOWED_LEVELS,
+  dxfPlans,
   spanFt,
   snowType,
   suggestedMark,
@@ -220,6 +225,20 @@ export function CalculatorView({
           Edit Project Setup
         </button>
       </div>
+
+      {/* Uploaded DXF Plan with clickable HB marks (Active highlighted in Orange) */}
+      {dxfPlans && Object.keys(dxfPlans).length > 0 && (
+        <HeaderPlanDiagram
+          level={level}
+          levelPlans={dxfPlans}
+          activeMark={mark}
+          onSelectOpening={(m, sp, lvl) => {
+            setLevel(lvl);
+            setCustomMark(m);
+            onChangeSpan(sp);
+          }}
+        />
+      )}
 
       {/* Main desktop 2-column sizing workspace */}
       <div className="calculator-grid">
