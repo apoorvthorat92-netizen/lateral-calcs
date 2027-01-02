@@ -818,60 +818,62 @@ export function ShearWallsView({
           </div>
 
           <div className="panel-body">
-            {/* Live Grid Line Plan (Left) + Big Editable Elevation Schematic (Right) */}
-            <div className="diagram-grid">
-              <div className="has-expand-btn" style={{ position: 'relative' }}>
-                <button
-                  type="button"
-                  className="diagram-expand-btn"
-                  style={{ position: 'absolute', top: 6, right: 8, zIndex: 2 }}
-                  onClick={() => setExpandedDiagram('plan')}
-                  title="Expand grid plan preview"
-                >
-                  <Maximize2 size={11} /> Expand
-                </button>
-                <GridPlanDiagram
-                  levelName={activeLevel}
-                  levelGridLines={levelGridLines}
-                  activeGridId={activeGl.id}
-                  buildingLengthFt={state.wind.lengthFt}
-                  buildingWidthFt={state.wind.widthFt}
-                  onSelectGrid={(id) => setSelectedId(id)}
-                />
+            {/* SIDE-BY-SIDE: BIG EDITABLE SCHEMATIC (LEFT, STICKY) + CALCS (RIGHT) */}
+            <div className="wall-design-split">
+              <div className="wall-design-sticky">
+                <div className="has-expand-btn elevation-big" style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    className="diagram-expand-btn"
+                    style={{ position: 'absolute', top: 6, right: 8, zIndex: 2 }}
+                    onClick={() => setExpandedDiagram('elevation')}
+                    title="Expand elevation schematic"
+                  >
+                    <Maximize2 size={11} /> Expand
+                  </button>
+                  <GridWallDiagram
+                    gridLine={activeGl}
+                    result={activeResult}
+                    highlightedWallKey={hoveredWallKey}
+                    highlightedField={highlightedField}
+                    onEditWallField={handleEditWallField}
+                    onFocusField={(key, field) => {
+                      setHoveredWallKey(key);
+                      setHighlightedField(field);
+                    }}
+                    onSelectWall={(key) => {
+                      setHoveredWallKey(key);
+                      document.getElementById(`wall-card-${key}`)?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'center',
+                      });
+                    }}
+                  />
+                </div>
+                <div className="has-expand-btn plan-compact" style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    className="diagram-expand-btn"
+                    style={{ position: 'absolute', top: 6, right: 8, zIndex: 2 }}
+                    onClick={() => setExpandedDiagram('plan')}
+                    title="Expand grid plan preview"
+                  >
+                    <Maximize2 size={11} /> Expand
+                  </button>
+                  <GridPlanDiagram
+                    levelName={activeLevel}
+                    levelGridLines={levelGridLines}
+                    activeGridId={activeGl.id}
+                    buildingLengthFt={state.wind.lengthFt}
+                    buildingWidthFt={state.wind.widthFt}
+                    onSelectGrid={(id) => setSelectedId(id)}
+                  />
+                </div>
               </div>
-              <div className="has-expand-btn" style={{ position: 'relative' }}>
-                <button
-                  type="button"
-                  className="diagram-expand-btn"
-                  style={{ position: 'absolute', top: 6, right: 8, zIndex: 2 }}
-                  onClick={() => setExpandedDiagram('elevation')}
-                  title="Expand elevation schematic"
-                >
-                  <Maximize2 size={11} /> Expand
-                </button>
-                <GridWallDiagram
-                  gridLine={activeGl}
-                  result={activeResult}
-                  highlightedWallKey={hoveredWallKey}
-                  highlightedField={highlightedField}
-                  onEditWallField={handleEditWallField}
-                  onFocusField={(key, field) => {
-                    setHoveredWallKey(key);
-                    setHighlightedField(field);
-                  }}
-                  onSelectWall={(key) => {
-                    setHoveredWallKey(key);
-                    document.getElementById(`wall-card-${key}`)?.scrollIntoView({
-                      behavior: 'smooth',
-                      block: 'center',
-                    });
-                  }}
-                />
-              </div>
-            </div>
 
-            {/* KPI Status Strip */}
-            <div className="kpi-strip">
+              <div className="wall-cards-col">
+                {/* KPI Status Strip */}
+                <div className="kpi-strip">
               <div className={`kpi-card ${activeResult.windPass ? 'ok' : 'fail'}`}>
                 <div className="kpi-label">Wind Check (Fwind vs Cap)</div>
                 <div className="kpi-value">
@@ -1604,6 +1606,8 @@ export function ShearWallsView({
                   </div>
                 </div>
               )}
+            </div>
+              </div>
             </div>
 
             <div className="divider" />
